@@ -1,0 +1,29 @@
+{# templates/dashboard/index.html.twig #}
+
+{% extends 'base.html.twig' %}
+
+{% block breadcrumb %}
+  <li class="breadcrumb-item"><a href="#">Comptafa</a></li>
+  <li class="breadcrumb-item active" aria-current="page"> Tableau de bord </li>
+{%  endblock %}
+{% block breadcrumbTitle %} Tableau de bord {%  endblock %}
+
+{% block title %}Tableau de bord - Comptafa{% endblock %}
+
+{% block body %}
+<div class="min-h-screen bg-gray-900 text-white p-8">
+    <div class="max-w-6xl mx-auto">
+        <div class="flex justify-between items-center mb-8">
+            <h1 class="text-3xl font-bold">📊 Tableau de bord</h1>
+            <a href="{{ path('app_logout') }}" class="bg-red-600 hover:bg-red-700 px-4 py-2 rounded-lg transition">
+                Déconnexion
+            </a>
+        </div>
+
+        <div class="bg-gray-800 p-6 rounded-lg">
+            <p class="text-gray-300">Bienvenue sur Comptafa !</p>
+            <p class="text-gray-400 text-sm mt-2">Vous êtes connecté avec succès.</p>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,159 @@
+{# templates/piece/index.html.twig #}
+
+{% extends 'base.html.twig' %}
+
+{% block title %}Pièces comptables - Comptafa{% endblock %}
+
+{% block body %}
+<div class="min-h-screen bg-gray-900 text-white p-6">
+    <div class="max-w-7xl mx-auto">
+
+        {# En-tête #}
+        <div class="flex justify-between items-center mb-6">
+            <h1 class="text-3xl font-bold">📄 Pièces comptables</h1>
+            <a href="#" 
+               class="bg-blue-600 hover:bg-blue-700 px-4 py-2 rounded-lg transition">
+                ➕ Nouvelle pièce
+            </a>
+        </div>
+
+        {# Filtres #}
+        <form method="GET" class="bg-gray-800 p-4 rounded-lg mb-6 grid grid-cols-1 md:grid-cols-4 gap-4">
+            <div>
+                <label class="block text-gray-400 text-sm mb-1">Numéro</label>
+                <input type="text" name="numero" value="{{ filters.numero|default('') }}" 
+                       class="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded text-white focus:ring-2 focus:ring-blue-500">
+            </div>
+            <div>
+                <label class="block text-gray-400 text-sm mb-1">Date après</label>
+                <input type="date" name="datePiece[after]" value="{{ filters['datePiece[after]']|default('') }}" 
+                       class="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded text-white focus:ring-2 focus:ring-blue-500">
+            </div>
+            <div>
+                <label class="block text-gray-400 text-sm mb-1">Date avant</label>
+                <input type="date" name="datePiece[before]" value="{{ filters['datePiece[before]']|default('') }}" 
+                       class="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded text-white focus:ring-2 focus:ring-blue-500">
+            </div>
+            <div>
+                <label class="block text-gray-400 text-sm mb-1">Montant min (€)</label>
+                <input type="number" name="montantTotal[gte]" value="{{ filters['montantTotal[gte]']|default('') }}" 
+                       class="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded text-white focus:ring-2 focus:ring-blue-500">
+            </div>
+            <div class="flex items-end gap-2 md:col-span-4">
+                <button type="submit" class="bg-blue-600 hover:bg-blue-700 px-4 py-2 rounded transition">
+                    🔍 Filtrer
+                </button>
+                <a href="{{ path('app_pieces_list') }}" class="bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded transition">
+                    ↩️ Réinitialiser
+                </a>
+            </div>
+        </form>
+
+        {# Tableau des pièces #}
+        <div class="bg-gray-800 rounded-lg overflow-hidden shadow-lg">
+            <div class="overflow-x-auto">
+                <table class="w-full text-sm">
+                    <thead class="bg-gray-700">
+                        <tr>
+                            <th class="px-4 py-3 text-left">N°</th>
+                            <th class="px-4 py-3 text-left">Date</th>
+                            <th class="px-4 py-3 text-right">Montant (€)</th>
+                            <th class="px-4 py-3 text-left">Exercice</th>
+                            <th class="px-4 py-3 text-left">Journal</th>
+                            <th class="px-4 py-3 text-center">Statut</th>
+                            <th class="px-4 py-3 text-center">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-700">
+                        {% if pieces.member is defined and pieces.member|length > 0 %}
+                            {% for piece in pieces.member %}
+                                <tr class="hover:bg-gray-700/50 transition">
+                                    <td class="px-4 py-3 font-mono">{{ piece.numero }}</td>
+                                    <td class="px-4 py-3">{{ piece.datePiece|date('d/m/Y') }}</td>
+                                    <td class="px-4 py-3 text-right">{{ piece.montantTotal|number_format(2, ',', ' ') }}</td>
+                                    <td class="px-4 py-3">{{ piece.exercice.nom }}</td>
+                                    <td class="px-4 py-3">{{ piece.typeJournal.nom }}</td>
+                                    <td class="px-4 py-3 text-center">
+                                        {% if piece.deletedAt is defined and piece.deletedAt %}
+                                            <span class="bg-red-500/20 text-red-300 px-2 py-1 rounded-full text-xs">Supprimée</span>
+                                        {% elseif piece.valide %}
+                                            <span class="bg-green-500/20 text-green-300 px-2 py-1 rounded-full text-xs">Validée</span>
+                                        {% else %}
+                                            <span class="bg-yellow-500/20 text-yellow-300 px-2 py-1 rounded-full text-xs">Brouillon</span>
+                                        {% endif %}
+                                    </td>
+                                    <td class="px-4 py-3 text-center">
+                                        <div class="flex justify-center gap-2">
+                                            <a href="#" 
+                                               class="text-blue-400 hover:text-blue-300" title="Voir">👁️</a>
+                                            <a href="#" 
+                                               class="text-yellow-400 hover:text-yellow-300" title="Modifier">✏️</a>
+                                               
+                                            {#{% if not piece.deletedAt %}
+                                                <button onclick="softDelete({{ piece.id }})" 
+                                                        class="text-red-400 hover:text-red-300" title="Supprimer (soft)">🗑️</button>
+                                            {% endif %}#}
+                                        </div>
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        {% else %}
+                            <tr>
+                                <td colspan="7" class="px-4 py-8 text-center text-gray-400">
+                                    Aucune pièce trouvée.
+                                </td>
+                            </tr>
+                        {% endif %}
+                    </tbody>
+                </table>
+            </div>
+
+            {# Pagination #}
+            {% if pieces.view is defined and pieces.view is not empty %}
+                <div class="px-4 py-3 border-t border-gray-700 flex justify-between items-center">
+                    <span class="text-gray-400 text-sm">
+                        Total : {{ pieces.totalItems|default(0) }} pièces
+                    </span>
+                    <div class="flex gap-2">
+                        {% if pieces.view.first is defined and pieces.view.first != pieces.view['@id'] %}
+                            <a href="{{ pieces.view.first }}" class="bg-gray-700 hover:bg-gray-600 px-3 py-1 rounded text-sm transition">Premier</a>
+                        {% endif %}
+                        {% if pieces.view.previous is defined %}
+                            <a href="{{ pieces.view.previous }}" class="bg-gray-700 hover:bg-gray-600 px-3 py-1 rounded text-sm transition">Précédent</a>
+                        {% endif %}
+                        {% if pieces.view.next is defined %}
+                            <a href="{{ pieces.view.next }}" class="bg-gray-700 hover:bg-gray-600 px-3 py-1 rounded text-sm transition">Suivant</a>
+                        {% endif %}
+                        {% if pieces.view.last is defined and pieces.view.last != pieces.view['@id'] %}
+                            <a href="{{ pieces.view.last }}" class="bg-gray-700 hover:bg-gray-600 px-3 py-1 rounded text-sm transition">Dernier</a>
+                        {% endif %}
+                    </div>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<script>
+function softDelete(id) {
+    if (confirm('Marquer cette pièce comme supprimée ?')) {
+        fetch('/api/internal/pieces/' + id + '/soft-delete', {
+            method: 'PATCH',
+            headers: {
+                'Authorization': 'Bearer {{ apiClient.getToken() }}',
+                'Content-Type': 'application/json'
+            }
+        })
+        .then(response => response.json())
+        .then(data => {
+            alert('Pièce marquée comme supprimée.');
+            location.reload();
+        })
+        .catch(error => {
+            alert('Erreur lors de la suppression.');
+            console.error(error);
+        });
+    }
+}
+</script>
+{% endblock %}

@@ -1,0 +1,63 @@
+{# templates/base.html.twig #}
+<!DOCTYPE html>
+<html lang="fr" data-theme="corporate">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Comptafa{% endblock %}</title>
+    {% block stylesheets %}
+        {{ importmap('app') }}
+    {% endblock %}
+</head>
+<body>
+
+<div class="drawer lg:drawer-open">
+    <input id="my-drawer-2" type="checkbox" class="drawer-toggle" />
+    <div class="drawer-content flex flex-col">
+        <!-- Navbar -->
+        <header class="navbar bg-base-100 shadow-sm px-4">
+            <div class="flex-none lg:hidden">
+                <label for="my-drawer-2" class="btn btn-square btn-ghost">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" class="inline-block w-6 h-6 stroke-current"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
+                </label>
+            </div>
+            <div class="flex-1">
+                <a href="{{ path('app_dashboard') }}" class="btn btn-ghost text-xl">📊 Comptafa</a>
+            </div>
+            <div class="flex-none">
+                <div class="dropdown dropdown-end">
+                    <div tabindex="0" role="button" class="btn btn-ghost btn-circle avatar">
+                        <div class="w-10 rounded-full">
+                            <span class="text-2xl">👤</span>
+                        </div>
+                    </div>
+                    <ul tabindex="0" class="menu menu-sm dropdown-content bg-base-100 rounded-box z-1 mt-3 w-52 p-2 shadow">
+                        <li><a href="{{ path('app_logout') }}">Déconnexion</a></li>
+                    </ul>
+                </div>
+            </div>
+        </header>
+
+        <!-- Contenu principal -->
+        <main class="flex-1 p-6 bg-base-200">
+            {% block body %}{% endblock %}
+        </main>
+    </div>
+
+    <!-- Sidebar -->
+    <div class="drawer-side">
+        <label for="my-drawer-2" class="drawer-overlay"></label>
+        <ul class="menu bg-base-100 text-base-content min-h-full w-80 p-4">
+            <li><a href="{{ path('app_dashboard') }}">🏠 Tableau de bord</a></li>
+            <li><a href="{{ path('app_pieces_list') }}">📄 Pièces comptables</a></li>
+            <li><a href="#">📊 Exercices</a></li>
+            <li><a href="#">⚙️ Paramètres</a></li>
+        </ul>
+    </div>
+</div>
+
+{% block javascripts %}
+    {{ importmap('app') }}
+{% endblock %}
+</body>
+</html>

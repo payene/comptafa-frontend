@@ -1,0 +1,46 @@
+{# templates/piece/index.html.twig #}
+{% extends 'base.html.twig' %}
+
+{% block title %}Pièces comptables{% endblock %}
+
+{% block body %}
+<div class="flex justify-between items-center mb-6">
+    <h1 class="text-3xl font-bold">📄 Pièces comptables</h1>
+    <a href="{#{{ path('app_piece_new') }}#}" class="btn btn-primary">➕ Nouvelle pièce</a>
+</div>
+
+<div class="overflow-x-auto bg-base-100 rounded-box shadow-sm">
+    <table class="table table-zebra">
+        <thead>
+            <tr>
+                <th>Numéro</th>
+                <th>Date</th>
+                <th>Montant total</th>
+                <th>Exercice</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for piece in pieces %}
+            <tr>
+                {#<td>{{ dump(piece }}</td>
+                <td>{{ piece.datePiece|date('d/m/Y') }}</td>
+                <td>{{ piece.montantTotal|number_format(2, ',', ' ') }} €</td>
+                <td>{{ piece.exercice.nom ?? 'N/A' }}</td>
+                <td>
+                    <div class="flex gap-2">
+                        <a href="{#{{ path('app_piece_show', {id: piece.id}) }}#}" class="btn btn-sm btn-ghost">👁️</a>
+                        <a href="{#{{ path('app_piece_edit', {id: piece.id}) }}#}" class="btn btn-sm btn-ghost">✏️</a>
+                        <button class="btn btn-sm btn-ghost text-error">🗑️</button>#}
+                    </div>
+                </td>
+            </tr>
+            {% else %}
+            <tr>
+                <td colspan="5" class="text-center text-gray-400">Aucune pièce trouvée.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

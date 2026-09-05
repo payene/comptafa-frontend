@@ -1,0 +1,262 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Plan intégral{% endblock %}
+
+{% block body %}
+<div class="card">
+    <div class="card-header">
+        <h3 class="card-title">📊 Plan comptable intégral</h3>
+    </div>
+    <div class="card-body">
+
+        <!-- Onglets AdminLTE -->
+        <ul class="nav nav-tabs" id="planTabs" role="tablist">
+            {% for classe in classes %}
+            <li class="nav-item" role="presentation">
+                <button class="nav-link {% if loop.first %}active{% endif %}"
+                        id="tab-classe-{{ classe.numero }}"
+                        data-bs-toggle="tab"
+                        data-bs-target="#content-classe-{{ classe.numero }}"
+                        type="button"
+                        role="tab">
+                    {{ classe.numero }} - {{ classe.libelle }}
+                </button>
+            </li>
+            {% endfor %}
+        </ul>
+
+        <!-- Contenu des onglets -->
+        <div class="tab-content mt-3">
+            {% for classe in classes %}
+            <div class="tab-pane fade {% if loop.first %}show active{% endif %}"
+                 id="content-classe-{{ classe.numero }}"
+                 role="tabpanel">
+
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h4>Classe {{ classe.numero }} - {{ classe.libelle }}</h4>
+                    <button class="btn btn-primary btn-sm" onclick="ouvrirModalAjoutCompte('{{ classe.id }}')">
+                        <i class="fas fa-plus"></i> Ajouter un compte
+                    </button>
+                </div>
+
+                <div class="table-responsive">
+                    <table class="table table-bordered table-hover">
+                        <thead>
+                            <tr>
+                                <th>Numéro</th>
+                                <th>Libellé</th>
+                                <th>Nature</th>
+                                <th>Sous-comptes</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for compte in classe.comptes %}
+                            <tr>
+                                <td><strong>{{ compte.numero }}</strong></td>
+                                <td>{{ compte.libelle }}</td>
+                                <td>{{ compte.nature ?? '-' }}</td>
+                                <td>
+                                    {% if compte.sousComptes is not empty %}
+                                    <button class="btn btn-info btn-xs" onclick="afficherSousComptes('{{ compte.id }}', '{{ compte.sousComptes|json_encode }}')">
+                                         <i class="fas fa-eye"></i> {{ compte.sousComptes|length }}
+                                    </button>
+                                    {% else %}
+                                    <span class="text-muted">  {{ dump(compte.sousComptes) }}  </span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <button class="btn btn-success btn-xs" onclick="ouvrirModalAjoutSousCompte('{{ compte.id }}', '{{ classe.id }}')">
+                                        <i class="fas fa-plus"></i> Sous-compte
+                                    </button>
+                                </td>
+                            </tr>
+                            {% else %}
+                            <tr>
+                                <td colspan="5" class="text-center text-muted">Aucun compte dans cette classe</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+
+            </div>
+            {% endfor %}
+        </div>
+
+    </div>
+</div>
+
+<!-- Modale AdminLTE Ajout Compte -->
+<div class="modal fade" id="modalAjoutCompte" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Ajouter un compte</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form id="formAjoutCompte" onsubmit="submitAjoutCompte(event)">
+                <div class="modal-body">
+                    <input type="hidden" name="classeCompta" id="classeComptaInput">
+
+                    <div class="mb-3">
+                        <label class="form-label">Numéro</label>
+                        <input type="text" name="numero" id="compteNumero" class="form-control" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Libellé</label>
+                        <input type="text" name="libelle" id="compteLibelle" class="form-control" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Nature</label>
+                        <select name="nature" id="compteNature" class="form-select">
+                            <option value="">--</option>
+                            <option value="Actif">Actif</option>
+                            <option value="Passif">Passif</option>
+                            <option value="Charge">Charge</option>
+                            <option value="Produit">Produit</option>
+                            <option value="Actif/Passif">Actif/Passif</option>
+                            <option value="Divers">Divers</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
+                    <button type="submit" class="btn btn-primary">Ajouter</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modale Ajout Sous-Compte -->
+<div class="modal fade" id="modalAjoutSousCompte" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Ajouter un sous-compte</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form id="formAjoutSousCompte" onsubmit="submitAjoutSousCompte(event)">
+                <div class="modal-body">
+                    <input type="hidden" name="compteParent" id="compteParentInput">
+                    <input type="hidden" name="compteParent" id="classeSousComptaInput">
+
+                    <div class="mb-3">
+                        <label class="form-label">Numéro</label>
+                        <input type="text" name="numero" id="sousCompteNumero" class="form-control" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Libellé</label>
+                        <input type="text" name="libelle" id="sousCompteLibelle" class="form-control" required>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
+                    <button type="submit" class="btn btn-primary">Ajouter</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modale Visualisation Sous-comptes -->
+<div class="modal fade" id="modalSousComptes" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Sous-comptes</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="sousComptesListe">
+                <!-- Rempli par JS -->
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Fermer</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block javascripts %}
+{{ parent() }}
+<script>
+// Fonctions JavaScript
+function ouvrirModalAjoutCompte(classeId) {
+    document.getElementById('classeComptaInput').value = classeId;
+    $('#modalAjoutCompte').modal('show');
+}
+
+function ouvrirModalAjoutSousCompte(compteId, classeId) {
+    document.getElementById('compteParentInput').value = compteId;
+    document.getElementById('classeSousComptaInput').value = classeId;
+    $('#modalAjoutSousCompte').modal('show');
+}
+
+function submitAjoutCompte(event) {
+    event.preventDefault();
+    const data = {
+        numero: document.getElementById('compteNumero').value,
+        libelle: document.getElementById('compteLibelle').value,
+        nature: document.getElementById('compteNature').value || null,
+        classeCompta: document.getElementById('classeComptaInput').value,
+        estActif: true
+    };
+
+    fetch('{{ path('app_compte_ajouter') }}', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data)
+    })
+    .then(r => r.json())
+    .then(res => {
+        if (res.success) {
+            location.reload();
+        } else {
+            alert('Erreur lors de l\'ajout');
+        }
+    });
+}
+
+function submitAjoutSousCompte(event) {
+    event.preventDefault();
+    const data = {
+        numero: document.getElementById('sousCompteNumero').value,
+        libelle: document.getElementById('sousCompteLibelle').value,
+        compteParent: document.getElementById('compteParentInput').value,
+        classeCompta: document.getElementById('classeSousComptaInput').value,
+        estActif: true
+    };
+
+    fetch('{{ path('app_compte_ajouter') }}', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data)
+    })
+    .then(r => r.json())
+    .then(res => {
+        if (res.success) {
+            location.reload();
+        } else {
+            alert('Erreur lors de l\'ajout du sous-compte');
+        }
+    });
+}
+
+function afficherSousComptes(compteId, sousComptesJson) {
+    const container = document.getElementById('sousComptesListe');
+    const sousComptes = JSON.parse(sousComptesJson);
+
+    if (sousComptes.length === 0) {
+        container.innerHTML = '<p class="text-muted">Aucun sous-compte</p>';
+    } else {
+        container.innerHTML = '<ul class="list-group">' +
+            sousComptes.map(c => `<li class="list-group-item"><strong>${c.numero}</strong> - ${c.libelle}</li>`).join('') +
+            '</ul>';
+    }
+
+    $('#modalSousComptes').modal('show');
+}
+</script>
+{% endblock %}
