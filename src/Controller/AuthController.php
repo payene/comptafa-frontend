@@ -50,4 +50,16 @@ class AuthController extends AbstractController
     {
         return $this->render('dashboard/index.html.twig');
     }
+
+    #[Route('/api/test', name: 'app_test')]
+    public function apitest(): Response
+    {
+        return $this->render('test_api.html.twig');
+    }
+
+    #[Route('/api/services/test', name: 'app_test_services')]
+    public function apitestservices(): Response
+    {
+        return $this->render('test_services.html.twig');
+    }
 }

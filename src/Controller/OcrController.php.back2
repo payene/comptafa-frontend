@@ -1,0 +1,129 @@
+<?php
+
+namespace App\Controller;
+
+use App\Entity\Piece;
+use App\Entity\LigneOperation;
+use App\Entity\Mouvement;
+use App\Repository\TypeJournalRepository;
+use App\Repository\TypeOperationRepository;
+use App\Service\OcrService;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Annotation\Route;
+
+class OcrController extends AbstractController
+{
+    #[Route('/pieces/{id}/extraction', name: 'app_piece_extraction', methods: ['GET'])]
+    public function index(
+        Piece $piece, 
+        TypeJournalRepository $journalRepo, 
+        TypeOperationRepository $typeOpRepo
+    ): Response {
+        // Sécurité : on ne ré-extrait pas une pièce déjà validée
+        if ($piece->isValide()) {
+            $this->addFlash('warning', 'Cette pièce est déjà validée.');
+            return $this->redirectToRoute('app_pieces'); // À adapter selon ton nom de route
+        }
+
+        return $this->render('piece/extraction.html.twig', [
+            'piece' => $piece,
+            'journaux' => $journalRepo->findAll(),
+            'types_operations' => $typeOpRepo->findAll(),
+        ]);
+    }
+
+    #[Route('/api/pieces/{id}/extract', name: 'api_piece_extract_ajax', methods: ['POST'])]
+    public function extract(Piece $piece, OcrService $ocrService): JsonResponse
+    {
+        if ($piece->isValide() || !$piece->getCheminFichier()) {
+            return new JsonResponse(['error' => 'Action impossible.'], 400);
+        }
+
+        try {
+            $result = $ocrService->extractFromPiece($piece->getCheminFichier());
+            return new JsonResponse($result);
+        } catch (\Exception $e) {
+            return new JsonResponse(['error' => $e->getMessage()], 500);
+        }
+    }
+
+    #[Route('/pieces/{id}/extraction/valider', name: 'app_piece_extraction_valider', methods: ['POST'])]
+    public function valider(
+        Piece $piece, 
+        Request $request, 
+        EntityManagerInterface $em,
+        TypeJournalRepository $journalRepo,
+        TypeOperationRepository $typeOpRepo
+    ): JsonResponse {
+        // 1. Vérification CSRF
+        $token = $request->headers->get('X-CSRF-TOKEN');
+        if (!$this->isCsrfTokenValid('valider_extraction_'.$piece->getId(), $token)) {
+            return new JsonResponse(['error' => 'Token CSRF invalide.'], 403);
+        }
+
+        // 2. Récupération des données envoyées par le JS
+        $data = json_decode($request->getContent(), true);
+        $lignesData = $data['lignes'] ?? [];
+
+        if (empty($lignesData)) {
+            return new JsonResponse(['error' => 'Aucune ligne à enregistrer.'], 400);
+        }
+
+        // 3. Contrôle final de la somme (sécurité côté serveur)
+        $totalSaisi = array_reduce($lignesData, fn($carry, $item) => $carry + (float)$item['montant'], 0);
+        if (abs($totalSaisi - $piece->getMontantTotal()) > 0.01) {
+            return new JsonResponse(['error' => 'La somme des lignes ne correspond pas au montant de la pièce.'], 400);
+        }
+
+        // 4. Enregistrement en base
+        $ordre = 1;
+        foreach ($lignesData as $item) {
+            $ligne = new LigneOperation();
+            $ligne->setPiece($piece);
+            $ligne->setDesignation($item['designation']);
+            $ligne->setMontant((float)$item['montant']);
+            $ligne->setOrdre($ordre++);
+            $ligne->setValide(false); // En attente du dispatching
+            
+            if (!empty($item['journalId'])) {
+                $journal = $journalRepo->find($item['journalId']);
+                if ($journal) $ligne->setTypeJournal($journal);
+            }
+
+            // Gestion des Mouvements (si TypeOperation est fourni)
+            if (!empty($item['typeOperationId'])) {
+                $typeOp = $typeOpRepo->find($item['typeOperationId']);
+                if ($typeOp) {
+                    $ligne->setTypeOperation($typeOp);
+
+                    // Création du mouvement Débit
+                    $mouvDebit = new Mouvement();
+                    $mouvDebit->setSens('debit');
+                    $mouvDebit->setMontant($ligne->getMontant());
+                    $mouvDebit->setCompteCompta($typeOp->getCompteDebit()); // À vérifier selon tes getters
+                    $mouvDebit->setValide(false);
+                    $ligne->addMouvement($mouvDebit);
+
+                    // Création du mouvement Crédit
+                    $mouvCredit = new Mouvement();
+                    $mouvCredit->setSens('credit');
+                    $mouvCredit->setMontant($ligne->getMontant());
+                    $mouvCredit->setCompteCompta($typeOp->getCompteCredit()); // À vérifier selon tes getters
+                    $mouvCredit->setValide(false);
+                    $ligne->addMouvement($mouvCredit);
+                }
+            }
+
+            $em->persist($ligne);
+        }
+
+        $piece->setValide(true);
+        $em->flush();
+
+        return new JsonResponse(['success' => true, 'redirect' => $this->generateUrl('app_pieces')]); // À adapter selon ton nom de route
+    }
+}

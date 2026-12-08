@@ -1,5 +1,7 @@
 twig:
     file_name_pattern: '*.twig'
+    globals:
+        api_base_url: '%env(API_BASE_URL)%'
 
 when@test:
     twig:

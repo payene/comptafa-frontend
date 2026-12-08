@@ -1,0 +1,141 @@
+<style type="text/css">
+    table, tr, th,td{
+        border:1px solid;
+    }
+</style>
+<table border="2" >
+    <thead>
+        <tr>
+            <td colspan="2" class="text-center">
+                <h2>BILAN COMPTABLE</h2>
+                <p class="mb-1">
+                    Exercice : <strong>{{ document.exercice.nom }}</strong>
+                    — Période : {{ document.criteres.dateDebut|date('d/m/Y') }} au {{ document.criteres.dateFin|date('d/m/Y') }}
+                </p>
+                <p class="text-muted small">
+                    Généré le {{ document.readyAt|date('d/m/Y H:i') }}
+                    — Référence : DOC-{{ document.id }}
+                    — <em>Document simplifié, à reporter sur le formulaire fiscal officiel</em>
+                </p>
+            </td>
+        </tr>
+    </thead>
+    <tbody>
+        <tr>
+            <td style="vertical-align: top;">
+                <table>
+                    <thead class="thead-dark">
+                        <tr>
+                            <th colspan="2">
+                                <h4 class="mb-0"><i class="fas fa-plus-circle"></i> ACTIF</h4>
+                            </th>
+                        </tr>
+                        <tr>
+                            <th>Poste</th>
+                            <th class="text-right" >Montant (FCFA)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% set rubriquesActif = [
+                            {key: 'immobilisations', label: 'Immobilisations'},
+                            {key: 'stocks', label: 'Stocks'},
+                            {key: 'creances', label: 'Créances'},
+                            {key: 'tresorerie', label: 'Trésorerie'}
+                        ] %}
+                        {% for rub in rubriquesActif %}
+                            {% set data = attribute(document.donnees.actif, rub.key) %}
+                            <tr class="bg-light font-weight-bold">
+                                <td>{{ rub.label }}</td>
+                                <td class="text-right">{{ data.total|number_format(2, ',', ' ') }}</td>
+                            </tr>
+                            {% for compte in data.detail %}
+                            <tr>
+                                <td class="pl-4">
+                                    <small><strong>{{ compte.numero }}</strong> — {{ compte.libelle }}</small>
+                                </td>
+                                <td class="text-right">
+                                    <small>{{ compte.montant|number_format(2, ',', ' ') }}</small>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        {% endfor %}
+                    </tbody>
+                    
+                </table>
+            </td>
+            <td style="vertical-align: top;">                
+                <table>
+                    <thead class="thead-dark">
+                        <tr>
+                            <th colspan="2">
+                                <h4 class="mb-0"><i class="fas fa-minus-circle"></i> PASSIF</h4>
+                            </th>
+                        </tr>
+                        <tr>
+                            <th>Poste</th>
+                            <th class="text-right">Montant (FCFA)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% set rubriquesPassif = [
+                            {key: 'capitaux_propres', label: 'Capitaux propres'},
+                            {key: 'dettes_financieres', label: 'Dettes financières'},
+                            {key: 'dettes_exploitation', label: "Dettes d'exploitation"}
+                        ] %}
+                        {% for rub in rubriquesPassif %}
+                            {% set data = attribute(document.donnees.passif, rub.key) %}
+                            <tr class="bg-light font-weight-bold">
+                                <td>{{ rub.label }}</td>
+                                <td class="text-right">{{ data.total|number_format(2, ',', ' ') }}</td>
+                            </tr>
+                            {% for compte in data.detail %}
+                            <tr>
+                                <td class="pl-4">
+                                    <small><strong>{{ compte.numero }}</strong> — {{ compte.libelle }}</small>
+                                </td>
+                                <td class="text-right">
+                                    <small>{{ compte.montant|number_format(2, ',', ' ') }}</small>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        {% endfor %}
+
+                        {# Résultat de l'exercice #}
+                        <tr class="bg-light font-weight-bold">
+                            <td>
+                                Résultat de l'exercice
+                                {% if document.donnees.resultat_exercice >= 0 %}
+                                    <span class="badge badge-success">Bénéfice</span>
+                                {% else %}
+                                    <span class="badge badge-danger">Perte</span>
+                                {% endif %}
+                            </td>
+                            <td class="text-right {{ document.donnees.resultat_exercice >= 0 ? 'text-success' : 'text-danger' }}">
+                                {{ document.donnees.resultat_exercice|number_format(2, ',', ' ') }}
+                            </td>
+                        </tr>
+                    </tbody>
+                    
+                </table>
+            </td>
+        </tr>
+        <tr>
+            <td class="bg-primary text-white font-weight-bold">
+                <strong>Total Actif</strong><br>{{ document.donnees.total_actif|number_format(2, ',', ' ') }} FCFA
+            </td>
+            <td class="bg-success text-white font-weight-bold">
+                <strong>Total Passif</strong><br>{{ document.donnees.total_passif|number_format(2, ',', ' ') }} FCFA
+            </td>
+        </tr>
+        <tr>
+            <td colspan="2">
+                <strong>Équilibre</strong><br>
+                {% if document.donnees.equilibre %}
+                    <span class="bg-light text-success badge-lg"><i class="fas fa-check"></i> Actif = Passif</span>
+                {% else %}
+                    <span class="bg-light text-danger badge-lg">Écart : {{ document.donnees.ecart|number_format(2, ',', ' ') }} FCFA</span>
+                {% endif %}
+            </td>
+        </tr>
+    </tbody>
+</table>

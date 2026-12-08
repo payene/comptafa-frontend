@@ -1,0 +1,387 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Saisie - Pièce {{ piece.numero }}{% endblock %}
+
+{% block body %}
+
+{# ============================================================ #}
+{# DONNÉES INJECTÉES POUR LE JS                                 #}
+{# ============================================================ #}
+<script id="page-data" type="application/json">
+{{ {
+    pieceId: pieceId,
+    montantTotal: piece.montantTotal ?? 0,
+    numero: piece.numero,
+    nextPieceId: nextPieceId,
+    devise: devise,
+    apiBaseUrl: apiBaseUrl
+}|json_encode|raw }}
+</script>
+
+{# ============================================================ #}
+{# MODAL : CHOIX / CRÉATION DE JOURNAL                          #}
+{# ============================================================ #}
+<div class="modal fade" id="modal-journal" data-backdrop="static" data-keyboard="false" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+
+            {# ---- VUE SÉLECTION ---- #}
+            <div id="modal-journal-select">
+                <div class="modal-header bg-primary">
+                    <h4 class="modal-title">
+                        <i class="fas fa-book"></i> Choisir un journal de saisie
+                    </h4>
+                </div>
+                <div class="modal-body">
+                    <p class="text-muted">
+                        Pièce <strong>{{ piece.numero }}</strong> -
+                        Montant : <strong>{{ piece.montantTotal|number_format(0, ',', ' ') }} {{ devise }}</strong>
+                    </p>
+
+                    <div class="form-group">
+                        <label for="journal-select">Journal <span class="text-danger">*</span></label>
+                        <select id="journal-select" class="form-control select2" style="width:100%;">
+                            <option value="">-- Rechercher un journal --</option>
+                            {% for journal in journaux %}
+                                <option value="{{ journal['@id'] }}"
+                                        data-nom="{{ journal.nom }}"
+                                        data-code="{{ journal.code }}">
+                                    {{ journal.nom }}{% if journal.code %} ({{ journal.code }}){% endif %}
+                                </option>
+                            {% endfor %}
+                        </select>
+                        <div class="invalid-feedback" id="journal-select-error"></div>
+                    </div>
+
+                    <div class="custom-control custom-checkbox">
+                        <input type="checkbox" class="custom-control-input" id="journal-sticky">
+                        <label class="custom-control-label" for="journal-sticky">
+                            Rester dans ce journal jusqu'à la fin de la saisie de la pièce
+                        </label>
+                    </div>
+                </div>
+                <div class="modal-footer justify-content-between">
+                    <button type="button" class="btn btn-outline-secondary" id="btn-show-create-journal">
+                        <i class="fas fa-plus"></i> Créer un nouveau journal
+                    </button>
+                    <button type="button" class="btn btn-primary" id="btn-valider-journal" disabled>
+                        <i class="fas fa-check"></i> Valider
+                    </button>
+                </div>
+            </div>
+
+            {# ---- VUE CRÉATION (cachée au départ) ---- #}
+            <div id="modal-journal-create" style="display:none;">
+                <div class="modal-header bg-success">
+                    <h4 class="modal-title">
+                        <i class="fas fa-plus-circle"></i> Créer un nouveau journal
+                    </h4>
+                </div>
+                <div class="modal-body">
+                    <div class="form-group">
+                        <label for="new-journal-nom">Nom <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" id="new-journal-nom" maxlength="100">
+                        <div class="invalid-feedback" id="new-journal-nom-error"></div>
+                    </div>
+                    <div class="form-group">
+                        <label for="new-journal-code">Code <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control text-uppercase" id="new-journal-code" maxlength="10">
+                        <small class="text-muted">2 à 10 caractères, majuscules uniquement (ex: VEN, ACH)</small>
+                        <div class="invalid-feedback" id="new-journal-code-error"></div>
+                    </div>
+                    <div class="form-group">
+                        <label for="new-journal-description">Description</label>
+                        <textarea class="form-control" id="new-journal-description" rows="2" maxlength="255"></textarea>
+                        <div class="invalid-feedback" id="new-journal-description-error"></div>
+                    </div>
+                </div>
+                <div class="modal-footer justify-content-between">
+                    <button type="button" class="btn btn-outline-secondary" id="btn-back-select-journal">
+                        <i class="fas fa-arrow-left"></i> Retour
+                    </button>
+                    <button type="button" class="btn btn-success" id="btn-create-journal">
+                        <i class="fas fa-save"></i> Créer
+                    </button>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+
+{# ============================================================ #}
+{# LAYOUT PRINCIPAL : 40% APERÇU / 60% FORMULAIRE               #}
+{# ============================================================ #}
+<div class="container-fluid py-3">
+    <div class="row">
+
+        {# ---------- COLONNE GAUCHE : APERÇU ---------- #}
+        <div class="col-md-5">
+            <div class="card card-outline card-primary" style="height: calc(100vh - 100px);">
+                <div class="card-header">
+                    <h3 class="card-title">
+                        <i class="fas fa-file-alt"></i> Aperçu
+                    </h3>
+                </div>
+                <div class="card-body p-0" style="height: calc(100% - 55px); overflow: auto;">
+                    {% if piece.cheminFichier %}
+                        {% set ext = piece.cheminFichier|split('.')|last|lower %}
+                        {% if ext == 'pdf' %}
+                            <iframe src="{{ apiBaseUrl }}{{ piece.cheminFichier }}"
+                                    style="width:100%; height:100%; border:0;"></iframe>
+                        {% elseif ext in ['jpg', 'jpeg', 'png', 'gif', 'webp'] %}
+                            <img src="{{ apiBaseUrl }}{{ piece.cheminFichier }}"
+                                 alt="Justificatif"
+                                 style="max-width:100%; height:auto; display:block; margin:auto;">
+                        {% else %}
+                            <div class="p-4 text-center text-muted">
+                                <i class="fas fa-file fa-4x mb-3"></i>
+                                <p>Type de fichier non supporté pour l'aperçu</p>
+                            </div>
+                        {% endif %}
+                    {% else %}
+                        <div class="p-4 text-center text-muted">
+                            <i class="fas fa-file-slash fa-4x mb-3"></i>
+                            <p>Aucun fichier joint à cette pièce</p>
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        {# ---------- COLONNE DROITE : SAISIE ---------- #}
+        <div class="col-md-7">
+
+            {# En-tête pièce #}
+            <div class="card card-outline card-info mb-3">
+                <div class="card-body py-2">
+                    <div class="d-flex justify-content-between">
+                        <div>
+                            <strong>Pièce :</strong> {{ piece.numero }}
+                            &nbsp;|&nbsp;
+                            <strong>Date :</strong> {{ piece.datePiece|date('d/m/Y') }}
+                        </div>
+                        <div>
+                            <strong>Montant pièce :</strong>
+                            <span class="badge badge-info" id="badge-montant-piece">
+                                {{ piece.montantTotal|number_format(0, ',', ' ') }} {{ devise }}
+                            </span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            {# Formulaire de saisie #}
+            <div class="card card-outline card-success mb-3">
+                <div class="card-header">
+                    <h3 class="card-title">
+                        <i class="fas fa-plus-circle"></i> Ajouter une ligne
+                    </h3>
+                    <div class="card-tools">
+                        <span class="badge badge-info text-success " id="badge-journal-actif">Journal : -</span>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <form id="form-ligne">
+                        <div class="row">
+                            <div class="col-md-5">
+                                <label for="ligne-designation">Désignation <span class="text-danger">*</span></label>
+                                <input type="text" class="form-control" id="ligne-designation" maxlength="255">
+                            </div>
+                            <div class="col-md-3">
+                                <label for="ligne-montant">Montant <span class="text-danger">*</span></label>
+                                <input type="text" class="form-control" id="ligne-montant"
+                                       inputmode="decimal" placeholder="0">
+                            </div>
+                            <div class="col-md-4">
+                                <label for="ligne-type-operation">Type d'opération</label>
+                                <select class="form-control select2" id="ligne-type-operation" style="width:100%;">
+                                    <option value="">-- Aucun --</option>
+                                    {% for top in typesOperations %}
+                                        <option value="{{ top['@id'] }}">
+                                            {{ top.nom }}
+                                        </option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                        </div>
+                        <button type="submit" class="btn btn-success mt-3" id="btn-ajouter-ligne">
+                            <i class="fas fa-plus"></i> Ajouter cette ligne
+                        </button>
+                    </form>
+                </div>
+            </div>
+
+            {# Tableau des lignes #}
+            <div class="card card-outline card-secondary mb-3">
+                <div class="card-header">
+                    <h3 class="card-title">
+                        <i class="fas fa-list"></i> Lignes saisies
+                        <span class="badge badge-secondary" id="badge-nb-lignes">0</span>
+                    </h3>
+                    <!-- Le bouton à placer près du titre "Lignes saisies" -->
+                    <button type="button" class="btn btn-warning btn-sm" id="btn-ocr-extract">
+                        <i class="fas fa-magic"></i> Extraction Automatique
+                    </button>
+                </div>
+                <div class="card-body p-0">
+                    <table class="table table-sm table-hover mb-0">
+                        <thead>
+                            <tr>
+                                <th style="width: 50px;">#</th>
+                                <th>Désignation</th>
+                                <th style="width: 130px;" class="text-right">Montant</th>
+                                <th>Type op.</th>
+                                <th>Journal</th>
+                                <th style="width: 100px;" class="text-center">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="table-lignes-body">
+                            {# Rempli par JS #}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            {# Carte récap + barre de progression #}
+            <div class="card card-outline card-warning mb-3">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between">
+                        <span>Total des lignes</span>
+                        <strong id="total-lignes">0 {{ devise }}</strong>
+                    </div>
+                    <div class="d-flex justify-content-between">
+                        <span>Montant de la pièce</span>
+                        <strong id="total-piece">{{ piece.montantTotal|number_format(0, ',', ' ') }} {{ devise }}</strong>
+                    </div>
+                    <div class="progress mt-2" style="height: 10px;">
+                        <div class="progress-bar bg-success" id="progress-bar" style="width: 0%;"></div>
+                    </div>
+                    <div class="d-flex justify-content-between mt-2">
+                        <span id="ecart-label" class="text-muted"></span>
+                        <strong id="ecart-value"></strong>
+                    </div>
+                </div>
+            </div>
+
+            {# Bouton Terminer #}
+            <div class="text-right mb-4">
+                <button class="btn btn-lg btn-primary" id="btn-terminer" disabled>
+                    <i class="fas fa-check-double"></i> Terminer la saisie
+                </button>
+            </div>
+
+        </div>
+    </div>
+</div>
+
+{# ============================================================ #}
+{# MODAL : TERMINER LA SAISIE                                   #}
+{# ============================================================ #}
+<div class="modal fade" id="modal-terminer" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-primary">
+                <h4 class="modal-title"><i class="fas fa-flag-checkered"></i> Saisie terminée</h4>
+            </div>
+            <div class="modal-body text-center">
+                <p class="mb-3">La pièce <strong>{{ piece.numero }}</strong> a été traitée.</p>
+                <p id="recap-terminer" class="text-muted"></p>
+            </div>
+            <div class="modal-footer justify-content-between">
+                <button type="button" class="btn btn-outline-secondary" id="btn-retour-liste">
+                    <i class="fas fa-list"></i> Retour à la liste
+                </button>
+                {% if nextPieceId %}
+                    <a href="{{ path('app_saisie_lignes', {id: nextPieceId}) }}"
+                       class="btn btn-primary" id="btn-passer-suivante">
+                        Pièce suivante <i class="fas fa-arrow-right"></i>
+                    </a>
+                {% else %}
+                    <button type="button" class="btn btn-secondary" disabled>
+                        Dernière pièce
+                    </button>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+{# ============================================================ #}
+{# MODAL : ÉDITION D'UNE LIGNE                                  #}
+{# ============================================================ #}
+<div class="modal fade" id="modal-edition-ligne" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-warning">
+                <h4 class="modal-title"><i class="fas fa-edit"></i> Modifier la ligne</h4>
+                <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="edit-ligne-id">
+                <div class="form-group">
+                    <label>Désignation</label>
+                    <input type="text" class="form-control" id="edit-designation" maxlength="255">
+                </div>
+                <div class="form-group">
+                    <label>Montant</label>
+                    <input type="text" class="form-control" id="edit-montant" inputmode="decimal">
+                </div>
+                <div class="form-group">
+                    <label>Type d'opération</label>
+                    <select class="form-control select2" id="edit-type-operation" style="width:100%;">
+                        <option value="">-- Aucun --</option>
+                        {% for top in typesOperations %}
+                            <option value="{{ top['@id'] }}">{{ top.nom }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Journal</label>
+                    <input type="text" class="form-control" id="edit-journal" disabled>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">Annuler</button>
+                <button type="button" class="btn btn-warning" id="btn-save-edit-ligne">
+                    <i class="fas fa-save"></i> Enregistrer
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{# ============================================================ #}
+{# MODAL : CONFIRMATION SUPPRESSION                             #}
+{# ============================================================ #}
+<div class="modal fade" id="modal-suppression-ligne" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-danger">
+                <h4 class="modal-title"><i class="fas fa-trash"></i> Supprimer la ligne</h4>
+                <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
+            </div>
+            <div class="modal-body">
+                <p>Voulez-vous vraiment supprimer cette ligne ?</p>
+                <p class="font-italic" id="delete-ligne-designation"></p>
+                <input type="hidden" id="delete-ligne-id">
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">Annuler</button>
+                <button type="button" class="btn btn-danger" id="btn-confirm-delete-ligne">
+                    <i class="fas fa-trash"></i> Supprimer
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+
+{% block javascripts %}
+    {{ parent() }}
+    <script type="module">
+        import 'saisieLignesPage';
+    </script>
+{% endblock %}

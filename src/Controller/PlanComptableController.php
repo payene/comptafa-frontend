@@ -7,17 +7,19 @@ use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\DependencyInjection\ParameterBag\ParameterBagInterface;
+
 
 class PlanComptableController extends AbstractController
 {
     public function __construct(private PlanComptableService $planService) {}
 
     #[Route('/plan-comptable', name: 'app_plan_comptable')]
-    public function index(): Response
+    public function index(ParameterBagInterface $params): Response
     {
-        $classes = $this->planService->getPlanComptable();
+        $apiBaseUrl = $params->get('api_base_url'); // Récupère la valeur de .env
         return $this->render('plan_comptable/index.html.twig', [
-            'classes' => $classes
+            'apiBaseUrl' => $apiBaseUrl,
         ]);
     }
 

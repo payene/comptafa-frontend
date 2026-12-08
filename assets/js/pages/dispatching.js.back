@@ -1,0 +1,1307 @@
+// assets/js/pages/dispatching.js
+
+import ligneOperationService from 'ligneOperationService';
+import mouvementService from 'mouvementService';  // ← Ajouter
+import { formatMontant } from 'formatUtils';
+import { showModal, hideModal, showToast } from 'modalUtils';
+
+import compteComptaService from 'compteComptaService';  // ← AJOUTER
+
+// ============ ÉTAT GLOBAL ============
+const state = {
+    devise: 'XOF',
+    lignes: [],
+    ligneSelectionnee: null,
+    ligneSuivante: null,        // ← ajouter
+    mouvements: [],
+    page: 1,
+    parPage: 20,
+    totalItems: 0,
+    totalPages: 1,
+    filtres: {},
+    comptes: [],
+};
+
+// ============ INITALISATION ============
+
+document.addEventListener('DOMContentLoaded', async () => {
+    console.log('🚀 Dispatching - initialisation');
+
+    const pageDataEl = document.getElementById('page-data');
+    if (!pageDataEl) {
+        console.error('❌ #page-data introuvable');
+        return;
+    }
+    const pageData = JSON.parse(pageDataEl.textContent);
+    state.devise = pageData.devise || 'XOF';
+
+    initSelect2();
+
+    // ✅ Charger les comptes (maintenant cette ligne sera exécutée)
+    await chargerComptes();
+
+    // Bind des événements
+    bindEvents();
+
+    // Ouvrir le modal critères
+    $('#modal-criteres').modal('show');
+
+    console.log('✅ Prêt, modal ouvert');
+});
+
+
+
+// ============ SELECT2 ============
+function initSelect2() {
+    if (typeof $.fn.select2 === 'undefined') {
+        console.warn('⚠️ Select2 non chargé');
+        return;
+    }
+
+    // Modal critères
+    $('#critere-journal').select2({
+        dropdownParent: $('#modal-criteres'),
+        placeholder: 'Tous les journaux',
+        allowClear: true,
+        width: '100%',
+    });
+
+    // Formulaire de dispatching (débit / crédit)
+    // $('#select-compte-debit').select2({
+    //     placeholder: 'Rechercher un compte débit...',
+    //     allowClear: true,
+    //     width: '100%',
+    // });
+    $('#select-compte-debit').select2({
+        placeholder: 'Rechercher un compte débit...',
+        allowClear: true,
+        width: '100%',
+        minimumInputLength: 2,  // Ne chercher qu'à partir de 2 caractères
+        ajax: {
+            url: '/api/compte_comptas',
+            dataType: 'json',
+            delay: 250,  // Debounce
+            data: function (params) {
+                return {
+                    estActif: 1,
+                    search: params.term,
+                    itemsPerPage: 30,
+                };
+            },
+            processResults: function (data) {
+                return {
+                    results: (data.member || []).map(c => ({
+                        id: c['@id'],
+                        text: `${c.numero} - ${c.libelle}`,
+                        numero: c.numero,
+                        libelle: c.libelle,
+                    })),
+                };
+            },
+            cache: true,
+        },
+    });
+
+
+    // $('#select-compte-credit').select2({
+    //     placeholder: 'Rechercher un compte crédit...',
+    //     allowClear: true,
+    //     width: '100%',
+    // });
+
+    $('#select-compte-credit').select2({
+        placeholder: 'Rechercher un compte débit...',
+        allowClear: true,
+        width: '100%',
+        minimumInputLength: 2,  // Ne chercher qu'à partir de 2 caractères
+        ajax: {
+            url: '/api/compte_comptas',
+            dataType: 'json',
+            delay: 250,  // Debounce
+            data: function (params) {
+                return {
+                    estActif: 1,
+                    search: params.term,
+                    itemsPerPage: 30,
+                };
+            },
+            processResults: function (data) {
+                return {
+                    results: (data.member || []).map(c => ({
+                        id: c['@id'],
+                        text: `${c.numero} - ${c.libelle}`,
+                        numero: c.numero,
+                        libelle: c.libelle,
+                    })),
+                };
+            },
+            cache: true,
+        },
+    });
+
+    
+    // ✅ Configuration commune pour les 2 selects de comptes
+    const compteSelectConfig = {
+        placeholder: 'Rechercher un compte...',
+        allowClear: true,
+        width: '100%',
+        minimumInputLength: 2, // Déclenche la recherche après 2 caractères
+        ajax: {
+            delay: 300, // Debounce pour éviter de spammer le serveur
+            transport: async (params, success, failure) => {
+                try {
+                    const term = params.data.term || '';
+                    const results = await compteComptaService.search(term);
+                    success({ results });
+                } catch (error) {
+                    failure(error);
+                }
+            },
+        },
+    };
+
+    $('#select-compte-debit').select2(compteSelectConfig);
+    $('#select-compte-credit').select2(compteSelectConfig);
+
+
+    // Modal création de compte
+    $('#new-compte-classe').select2({
+        dropdownParent: $('#modal-create-compte'),
+        placeholder: 'Choisir une classe...',
+        width: '100%',
+    });
+}
+
+
+// ============ ÉVÉNEMENTS ============
+function bindEvents() {
+    // Bouton "Charger les lignes"
+    document.getElementById('btn-charger-lignes').addEventListener('click', chargerLignes);
+
+    // Boutons "Créer un compte" (il y en a 2 : débit et crédit)
+	document.querySelectorAll('.btn-create-compte').forEach(btn => {
+	    btn.addEventListener('click', (e) => {
+	        e.preventDefault();
+	        const sens = btn.dataset.sens;
+	        ouvrirModalCreateCompte(sens);
+	    });
+	});
+
+	// Bouton "Créer" dans la modale
+	document.getElementById('btn-create-compte').addEventListener('click', creerCompte);
+
+
+    // Bouton "Modifier les critères"
+    document.getElementById('btn-recharger-criteres').addEventListener('click', () => {
+        $('#modal-criteres').modal('show');
+    });
+
+
+    // Écouteurs sur le formulaire miroir
+    document.getElementById('select-compte-debit').addEventListener('change', verifierFormulaireMouvement);
+    document.getElementById('select-compte-credit').addEventListener('change', verifierFormulaireMouvement);
+    document.getElementById('input-montant-debit').addEventListener('input', onMontantDebitChange);
+    document.getElementById('input-montant-credit').addEventListener('input', onMontantCreditChange);
+
+    // Bouton Ajouter
+    document.getElementById('btn-ajouter-mouvement').addEventListener('click', ajouterMouvement);
+
+    document.getElementById('btn-terminer-ligne').addEventListener('click', terminerLigne);
+    document.getElementById('btn-rester-liste').addEventListener('click', resterSurListe);
+    document.getElementById('btn-passer-suivante').addEventListener('click', passerSuivante);
+
+    // Pagination
+    document.getElementById('btn-prev-page').addEventListener('click', () => changerPage(-1));
+    document.getElementById('btn-next-page').addEventListener('click', () => changerPage(1));
+}
+
+// ============ CHARGEMENT DES LIGNES ============
+// async function chargerLignes() {
+//     const dateDebut = document.getElementById('critere-date-debut').value;
+//     const dateFin = document.getElementById('critere-date-fin').value;
+//     const journalIri = document.getElementById('critere-journal').value;
+//     const typeAffichage = document.querySelector('input[name="critere-type"]:checked').value;
+
+//     // Validation
+//     if (!dateDebut || !dateFin) {
+//         showToast('Les dates de début et de fin sont obligatoires.', 'error');
+//         return;
+//     }
+
+//     if (dateDebut > dateFin) {
+//         showToast('La date de début doit être antérieure à la date de fin.', 'error');
+//         return;
+//     }
+
+//     // Construire les filtres
+//     const filtres = {
+//         dateDebut: { gte: dateDebut },
+//         dateFin: { lte: dateFin },
+//     };
+
+//     if (journalIri) {
+//         filtres.typeJournal = journalIri;
+//     }
+
+//     if (typeAffichage === '0') {
+//         filtres.valide = 0;
+//     }
+
+//     state.filtres = filtres;
+
+//     // Fermer le modal
+//     $('#modal-criteres').modal('hide');
+
+//     // Afficher le loader dans le tableau
+//     document.getElementById('table-lignes-body').innerHTML = `
+//         <tr>
+//             <td colspan="5" class="text-center text-muted p-4">
+//                 <i class="fas fa-spinner fa-spin"></i> Chargement...
+//             </td>
+//         </tr>
+//     `;
+
+//     // Appeler l'API
+//     try {
+//         const data = await ligneOperationService.listForDispatching(filtres);
+//         state.lignes = data.member || [];
+//         state.page = 1;
+
+//         console.log(`✅ ${state.lignes.length} ligne(s) chargée(s)`, state.lignes);
+//         renderTableLignes();
+//         updateBadgeCount();
+//         updatePagination();
+//     } catch (error) {
+//         console.error('❌ Erreur chargement :', error);
+//         document.getElementById('table-lignes-body').innerHTML = `
+//             <tr>
+//                 <td colspan="5" class="text-center text-danger p-4">
+//                     <i class="fas fa-exclamation-triangle"></i>
+//                     Erreur : ${error.message}
+//                 </td>
+//             </tr>
+//         `;
+//         showToast('Erreur de chargement : ' + error.message, 'error');
+//     }
+// }
+async function chargerLignes() {
+    const dateDebut = document.getElementById('critere-date-debut').value;
+    const dateFin = document.getElementById('critere-date-fin').value;
+    const journalIri = document.getElementById('critere-journal').value;
+    const typeAffichage = document.querySelector('input[name="critere-type"]:checked').value;
+
+    if (!dateDebut || !dateFin) {
+        showToast('Les dates de début et de fin sont obligatoires.', 'error');
+        return;
+    }
+    if (dateDebut > dateFin) {
+        showToast('La date de début doit être antérieure à la date de fin.', 'error');
+        return;
+    }
+
+    // Mémoriser les filtres pour les rechargements
+    state.filtres = {
+        dateDebut: { gte: dateDebut },
+        dateFin: { lte: dateFin },
+    };
+    if (journalIri) state.filtres.typeJournal = journalIri;
+    if (typeAffichage === '0') state.filtres.valide = 0;
+
+    state.page = 1;  // retour page 1 à chaque nouvelle recherche
+    $('#modal-criteres').modal('hide');
+
+    await chargerPageCourante();
+}
+
+// Fonction dédiée : recharge uniquement la page en cours
+async function chargerPageCourante() {
+    document.getElementById('table-lignes-body').innerHTML = `
+        <tr>
+            <td colspan="5" class="text-center text-muted p-4">
+                <i class="fas fa-spinner fa-spin"></i> Chargement...
+            </td>
+        </tr>
+    `;
+
+    try {
+        const data = await ligneOperationService.listForDispatching(
+            state.filtres,
+            state.page,
+            state.parPage
+        );
+
+        state.lignes = data.member || [];
+        state.totalItems = data.totalItems || 0;
+        state.totalPages = Math.max(1, Math.ceil(state.totalItems / state.parPage));
+
+        console.log(`📄 Page ${state.page}/${state.totalPages} — ${state.lignes.length} lignes affichées sur ${state.totalItems} au total`);
+
+        renderTableLignes();
+        updateBadgeCount();
+        updatePagination();
+    } catch (error) {
+        console.error('❌ Erreur chargement :', error);
+        document.getElementById('table-lignes-body').innerHTML = `
+            <tr>
+                <td colspan="5" class="text-center text-danger p-4">
+                    <i class="fas fa-exclamation-triangle"></i>
+                    Erreur : ${error.message}
+                </td>
+            </tr>
+        `;
+        showToast('Erreur de chargement : ' + error.message, 'error');
+    }
+}
+
+
+// ============ AFFICHAGE DU TABLEAU ============
+// function renderTableLignes() {
+//     const tbody = document.getElementById('table-lignes-body');
+
+//     if (state.lignes.length === 0) {
+//         tbody.innerHTML = `
+//             <tr>
+//                 <td colspan="5" class="text-center text-muted p-4">
+//                     <i class="fas fa-inbox fa-2x mb-2 d-block"></i>
+//                     Aucune ligne ne correspond aux critères.
+//                 </td>
+//             </tr>
+//         `;
+//         return;
+//     }
+
+//     // Calculer la slice pour la pagination
+//     const debut = (state.page - 1) * state.parPage;
+//     const fin = debut + state.parPage;
+//     const pageLignes = state.lignes.slice(debut, fin);
+
+//     tbody.innerHTML = pageLignes.map(ligne => {
+//         const ligneId = extractId(ligne['@id']);
+//         const designation = ligne.designation || '-';
+//         const montant = formatMontant(ligne.montant);
+//         const journalNom = ligne.typeJournal?.nom || '-';
+//         const numeroPiece = ligne.piece?.numero || '-';
+//         const estValide = ligne.valide === true || ligne.mouvements?.length > 0;
+
+//         const badge = estValide
+//             ? '<i class="fas fa-check-circle text-success"></i>'
+//             : '<i class="fas fa-hourglass-half text-warning"></i>';
+
+//         return `
+//             <tr class="ligne-row" data-ligne-id="${ligneId}" data-ligne-iri="${ligne['@id']}" style="cursor: pointer;">
+//                 <td class="text-center">${badge}</td>
+//                 <td title="${designation}">${truncate(designation, 25)}</td>
+//                 <td class="text-right">${montant}</td>
+//                 <td>${journalNom}</td>
+//                 <td>${numeroPiece}</td>
+//             </tr>
+//         `;
+//     }).join('');
+
+//     // Bind clic sur chaque ligne
+//     document.querySelectorAll('.ligne-row').forEach(row => {
+//         row.addEventListener('click', () => {
+//             const ligneId = row.dataset.ligneId;
+//             const ligneIri = row.dataset.ligneIri;
+//             selectionnerLigne(ligneId, ligneIri);
+//         });
+//     });
+// }
+
+
+function renderTableLignes() {
+    const tbody = document.getElementById('table-lignes-body');
+
+    if (state.lignes.length === 0) {
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="5" class="text-center p-4">
+                    <i class="fas fa-inbox fa-3x mb-3 d-block text-muted"></i>
+                    <p class="text-muted mb-3">Aucune ligne ne correspond aux critères.</p>
+                    <button class="btn btn-primary btn-sm" id="btn-modifier-criteres-vide">
+                        <i class="fas fa-filter"></i> Modifier les critères
+                    </button>
+                </td>
+            </tr>
+        `;
+        document.getElementById('btn-modifier-criteres-vide')
+            ?.addEventListener('click', () => $('#modal-criteres').modal('show'));
+        return;
+    }
+
+    // ✅ Les lignes sont déjà les 20 de la page courante — plus besoin de slice
+    tbody.innerHTML = state.lignes.map(ligne => {
+        const ligneId = extractId(ligne['@id']);
+        const designation = ligne.designation || '-';
+        const montant = formatMontant(ligne.montant);
+        const journalNom = ligne.typeJournal?.nom || '-';
+        const numeroPiece = ligne.piece?.numero || '-';
+        const estValide = ligne.valide === true || ligne.mouvements?.length > 0;
+
+        const badge = estValide
+            ? '<i class="fas fa-check-circle text-success"></i>'
+            : '<i class="fas fa-hourglass-half text-warning"></i>';
+
+        return `
+            <tr class="ligne-row" data-ligne-id="${ligneId}" data-ligne-iri="${ligne['@id']}" style="cursor: pointer;">
+                <td class="text-center">${badge}</td>
+                <td title="${designation}">${truncate(designation, 25)}</td>
+                <td class="text-right">${montant}</td>
+                <td>${journalNom}</td>
+                <td>${numeroPiece}</td>
+            </tr>
+        `;
+    }).join('');
+
+    document.querySelectorAll('.ligne-row').forEach(row => {
+        row.addEventListener('click', () => {
+            selectionnerLigne(row.dataset.ligneId, row.dataset.ligneIri);
+        });
+    });
+}
+
+// ============ SÉLECTION D'UNE LIGNE ============
+async function selectionnerLigne(ligneId, ligneIri) {
+    // Retirer highlight des autres
+    document.querySelectorAll('.ligne-row').forEach(r => r.classList.remove('table-active'));
+    document.querySelector(`.ligne-row[data-ligne-id="${ligneId}"]`)?.classList.add('table-active');
+
+    const ligne = state.lignes.find(l => l['@id'] === ligneIri);
+    if (!ligne) {
+        console.error('Ligne introuvable :', ligneIri);
+        return;
+    }
+
+    state.ligneSelectionnee = ligne;
+
+    // Masquer état vide, afficher zone active
+    document.getElementById('etat-vide').style.display = 'none';
+    document.getElementById('zone-dispatching').style.display = 'block';
+
+    // Remplir le bandeau détails
+    document.getElementById('detail-designation').textContent = ligne.designation || '-';
+    document.getElementById('detail-numero-piece').textContent = ligne.piece?.numero || '-';
+    document.getElementById('detail-date-piece').textContent = formatDate(ligne.piece?.datePiece);
+    document.getElementById('detail-journal').textContent = ligne.typeJournal?.nom || '-';
+    document.getElementById('detail-montant').textContent = formatMontant(ligne.montant);
+
+    // ✅ Charger les mouvements existants depuis l'API
+    await chargerMouvementsLigne(ligneIri);
+
+    console.log('📍 Ligne sélectionnée :', ligne);
+}
+
+
+async function chargerMouvementsLigne(ligneIri) {
+    // Afficher un loader dans le tableau
+    document.getElementById('table-mouvements-body').innerHTML = `
+        <tr>
+            <td colspan="4" class="text-center text-muted py-3">
+                <i class="fas fa-spinner fa-spin"></i> Chargement...
+            </td>
+        </tr>
+    `;
+
+    try {
+        const data = await mouvementService.listByLigne(ligneIri);
+        const mouvementsBruts = data.member || [];
+
+        // Enrichir chaque mouvement avec les infos du compte
+        state.mouvements = mouvementsBruts.map(m => {
+            // compteCompta peut être une IRI (string) ou un objet
+            let compteIri = null;
+            let compteObj = null;
+
+            if (typeof m.compteCompta === 'object' && m.compteCompta !== null) {
+                compteIri = m.compteCompta['@id'];
+                compteObj = m.compteCompta;
+            } else if (typeof m.compteCompta === 'string') {
+                compteIri = m.compteCompta;
+            }
+
+            // Si on n'a pas les détails, chercher dans state.comptes
+            if (!compteObj && compteIri) {
+                compteObj = state.comptes.find(c => c['@id'] === compteIri);
+            }
+
+            return {
+                ...m,
+                compte: compteObj || { numero: '?', libelle: '' },
+            };
+        });
+
+        console.log(`✅ ${state.mouvements.length} mouvement(s) chargé(s)`, state.mouvements);
+
+        renderMouvements();
+        updateRecapEquilibre();
+    } catch (error) {
+        console.error('❌ Erreur chargement mouvements :', error);
+        state.mouvements = [];
+        renderMouvements();
+        showToast('Erreur chargement des mouvements : ' + error.message, 'error');
+    }
+
+    // Si la ligne est validée, désactiver le formulaire d'ajout
+    const estValide = state.ligneSelectionnee?.valide === true;
+    const btnAjouter = document.getElementById('btn-ajouter-mouvement');
+    const formFields = ['select-compte-debit', 'select-compte-credit', 'input-montant-debit', 'input-montant-credit'];
+
+    formFields.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.disabled = estValide;
+    });
+
+    if (estValide) {
+        btnAjouter.disabled = true;
+        showToast('Cette ligne est déjà validée. Aucun mouvement ne peut être ajouté.', 'info');
+    }
+}
+
+
+async function terminerLigne() {
+    if (!state.ligneSelectionnee) {
+        showToast('Aucune ligne sélectionnée.', 'error');
+        return;
+    }
+
+    // Sécurité : vérifier à nouveau l'équilibre
+    const montantLigne = parseFloat(state.ligneSelectionnee.montant) || 0;
+    const totalDebit = state.mouvements
+        .filter(m => m.sens === 'debit')
+        .reduce((sum, m) => sum + (parseFloat(m.montant) || 0), 0);
+    const totalCredit = state.mouvements
+        .filter(m => m.sens === 'credit')
+        .reduce((sum, m) => sum + (parseFloat(m.montant) || 0), 0);
+
+    if (Math.abs(totalDebit - montantLigne) > 0.01) {
+        showToast('La somme des débits ne correspond pas au montant de la ligne.', 'error');
+        return;
+    }
+    if (Math.abs(totalCredit - montantLigne) > 0.01) {
+        showToast('La somme des crédits ne correspond pas au montant de la ligne.', 'error');
+        return;
+    }
+
+    const btn = document.getElementById('btn-terminer-ligne');
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Validation en cours...';
+
+    try {
+        // 1. Marquer tous les mouvements comme valides
+        await Promise.all(
+            state.mouvements.map(m => {
+                const mvtId = extractId(m['@id']);
+                return mouvementService.update(mvtId, { valide: true });
+            })
+        );
+
+        // 2. Marquer la ligne opération comme valide
+        const ligneId = extractId(state.ligneSelectionnee['@id']);
+        await ligneOperationService.update(ligneId, { valide: true });
+
+        // 3. Mettre à jour le state local
+        state.ligneSelectionnee.valide = true;
+        state.mouvements.forEach(m => { m.valide = true; });
+
+        // 4. Trouver la ligne suivante (dans la page courante)
+        const indexCourant = state.lignes.findIndex(
+            l => l['@id'] === state.ligneSelectionnee['@id']
+        );
+        const ligneSuivante = state.lignes[indexCourant + 1] || null;
+
+        // 5. Afficher le modal avec les détails de la suivante
+        afficherModalLigneSuivante(ligneSuivante);
+
+        showToast('Ligne validée avec succès.', 'success');
+
+        // 6. Recharger la page courante pour rafraîchir les badges
+        await chargerPageCourante();
+
+    } catch (error) {
+        console.error('❌ Erreur validation :', error);
+        showToast('Erreur lors de la validation : ' + error.message, 'error');
+        btn.disabled = false;
+    } finally {
+        btn.innerHTML = '<i class="fas fa-check-double"></i> Terminer le traitement de cette ligne';
+    }
+}
+
+function afficherModalLigneSuivante(ligneSuivante) {
+
+    remplirRecapLigneValidee();
+
+    const cardEl = document.getElementById('card-ligne-suivante');
+    const btnPasserEl = document.getElementById('btn-passer-suivante');
+    const texteEl = document.getElementById('texte-suivante');
+
+    if (ligneSuivante && !ligneSuivante.valide) {
+        // Il y a une ligne suivante non validée
+        cardEl.style.display = 'block';
+        btnPasserEl.style.display = 'inline-block';
+        texteEl.textContent = 'Voulez-vous passer à la ligne suivante ?';
+
+        document.getElementById('suivante-designation').textContent = ligneSuivante.designation || '-';
+        document.getElementById('suivante-numero').textContent = ligneSuivante.piece?.numero || '-';
+        document.getElementById('suivante-date').textContent = formatDate(ligneSuivante.piece?.datePiece);
+        document.getElementById('suivante-journal').textContent = ligneSuivante.typeJournal?.nom || '-';
+        document.getElementById('suivante-montant').textContent = formatMontant(ligneSuivante.montant);
+
+        // Mémoriser la ligne suivante pour le clic
+        state.ligneSuivante = ligneSuivante;
+    } else if (ligneSuivante && ligneSuivante.valide) {
+        // La suivante est déjà validée → chercher la prochaine non validée
+        const indexCourant = state.lignes.findIndex(
+            l => l['@id'] === state.ligneSelectionnee['@id']
+        );
+        const prochaineNonValidee = state.lignes
+            .slice(indexCourant + 1)
+            .find(l => !l.valide);
+
+        if (prochaineNonValidee) {
+            return afficherModalLigneSuivante(prochaineNonValidee);
+        }
+
+        // Aucune ligne à traiter
+        cardEl.style.display = 'none';
+        btnPasserEl.style.display = 'none';
+        texteEl.textContent = 'Toutes les lignes de cette page sont traitées.';
+        state.ligneSuivante = null;
+    } else {
+        // Plus de ligne sur cette page
+        cardEl.style.display = 'none';
+        btnPasserEl.style.display = 'none';
+        texteEl.textContent = 'Vous avez traité la dernière ligne de cette page.';
+        state.ligneSuivante = null;
+    }
+
+    $('#modal-ligne-suivante').modal('show');
+}
+
+function passerSuivante() {
+    $('#modal-ligne-suivante').modal('hide');
+
+    if (state.ligneSuivante) {
+        const ligneId = extractId(state.ligneSuivante['@id']);
+        selectionnerLigne(ligneId, state.ligneSuivante['@id']);
+    }
+}
+
+function resterSurListe() {
+    $('#modal-ligne-suivante').modal('hide');
+    
+    // Réinitialiser la zone de droite
+    state.ligneSelectionnee = null;
+    state.mouvements = [];
+    state.ligneSuivante = null;
+
+    document.getElementById('zone-dispatching').style.display = 'none';
+    document.getElementById('etat-vide').style.display = 'block';
+}
+
+// ============ UTILS ============
+function extractId(iri) {
+    if (!iri) return null;
+    const m = iri.match(/(\d+)$/);
+    return m ? m[1] : null;
+}
+
+function truncate(str, max) {
+    if (!str) return '';
+    return str.length > max ? str.substring(0, max) + '…' : str;
+}
+
+function formatDate(dateStr) {
+    if (!dateStr) return '-';
+    const d = new Date(dateStr);
+    return isNaN(d.getTime()) ? '-' : d.toLocaleDateString('fr-FR');
+}
+
+// function updateBadgeCount() {
+//     document.getElementById('badge-nb-lignes-gauche').textContent = state.lignes.length;
+// }
+
+function updateBadgeCount() {
+    const badge = document.getElementById('badge-nb-lignes-gauche');
+    // Afficher le total réel, pas juste la page
+    badge.textContent = state.totalItems;
+    badge.className = 'badge badge-secondary ml-1';
+}
+
+
+// function updatePagination() {
+//     const totalPages = Math.max(1, Math.ceil(state.lignes.length / state.parPage));
+//     document.getElementById('pagination-info').textContent = `Page ${state.page} / ${totalPages}`;
+//     document.getElementById('btn-prev-page').disabled = state.page <= 1;
+//     document.getElementById('btn-next-page').disabled = state.page >= totalPages;
+// }
+
+// function changerPage(delta) {
+//     const totalPages = Math.max(1, Math.ceil(state.lignes.length / state.parPage));
+//     const nouvellePage = state.page + delta;
+
+//     // Bloquer si on dépasse les limites
+//     if (nouvellePage < 1 || nouvellePage > totalPages) {
+//         return;
+//     }
+
+//     state.page = nouvellePage;
+    
+//     // Re-rendre le tableau
+//     renderTableLignes();
+    
+//     // Mettre à jour le texte de pagination et l'état des boutons
+//     updatePagination();
+
+//     // Bonus UX : remonter en haut du tableau
+//     const cardBody = document.querySelector('.card-body.p-0');
+//     if (cardBody) {
+//         cardBody.scrollTop = 0;
+//     }
+// }
+
+function updatePagination() {
+    document.getElementById('pagination-info').textContent =
+        `Page ${state.page} / ${state.totalPages} — ${state.totalItems} ligne(s)`;
+
+    document.getElementById('btn-prev-page').disabled = state.page <= 1;
+    document.getElementById('btn-next-page').disabled = state.page >= state.totalPages;
+}
+
+async function changerPage(delta) {
+    const nouvellePage = state.page + delta;
+    if (nouvellePage < 1 || nouvellePage > state.totalPages) return;
+
+    state.page = nouvellePage;
+    await chargerPageCourante();  // ← recharge depuis l'API
+
+    // Remonter en haut du tableau
+    document.querySelector('#table-lignes-body')?.parentElement?.scrollTo?.({ top: 0, behavior: 'smooth' });
+}
+
+// Placeholder (sera implémenté en 4.4.4)
+
+function renderMouvements() {
+    const tbody = document.getElementById('table-mouvements-body');
+    const badge = document.getElementById('badge-nb-mouvements');
+
+    if (state.mouvements.length === 0) {
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="4" class="text-center text-muted py-3">Aucun mouvement saisi.</td>
+            </tr>
+        `;
+        badge.textContent = '0';
+        return;
+    }
+
+    // Grouper par paire (débit + crédit)
+    tbody.innerHTML = state.mouvements.map((m, index) => {
+        const montantFormat = formatMontant(m.montant);
+        const numeroCompte = m.compte?.numero || '-';
+        const libelleCompte = m.compte?.libelle || '';
+        const estDebit = m.sens === 'debit';
+
+        // Supprimer la ligne = supprimer les 2 mouvements (débit + crédit de la même paire)
+        // Pour simplifier : on stocke l'index de paire
+
+        return `
+            <tr data-mouvement-index="${index}">
+                <td class="text-danger text-right font-weight-bold">
+                    ${estDebit ? montantFormat : '-'}
+                </td>
+                <td class="text-success text-right font-weight-bold">
+                    ${!estDebit ? montantFormat : '-'}
+                </td>
+                <td>
+                    <strong>${numeroCompte}</strong>
+                    <br><small class="text-muted">${libelleCompte}</small>
+                </td>
+                <td class="text-center">
+                    <button class="btn btn-sm btn-danger btn-delete-mouvement" data-index="${index}" title="Supprimer">
+                        <i class="fas fa-trash"></i>
+                    </button>
+                </td>
+            </tr>
+        `;
+    }).join('');
+
+    badge.textContent = state.mouvements.length;
+
+    // Bind suppression
+    document.querySelectorAll('.btn-delete-mouvement').forEach(btn => {
+        btn.addEventListener('click', () => supprimerMouvement(parseInt(btn.dataset.index)));
+    });
+}
+
+
+async function chargerComptes() {
+    try {
+        const data = await compteComptaService.listActifs();
+        state.comptes = data.member || [];
+        console.log(`✅ ${state.comptes.length} comptes chargés`);
+
+        // Peupler les 2 selects
+        peuplerSelectComptes('select-compte-debit');
+        peuplerSelectComptes('select-compte-credit');
+    } catch (error) {
+        console.error('❌ Erreur chargement comptes :', error);
+        showToast('Erreur chargement des comptes : ' + error.message, 'error');
+    }
+}
+
+function peuplerSelectComptes(selectId) {
+    const select = document.getElementById(selectId);
+    if (!select) return;
+
+    // Garder la première option
+    select.innerHTML = '<option value="">-- Rechercher un compte --</option>';
+
+    state.comptes.forEach(compte => {
+        const opt = document.createElement('option');
+        opt.value = compte['@id'];
+        opt.textContent = `${compte.numero} - ${compte.libelle}`;
+        opt.dataset.numero = compte.numero;
+        opt.dataset.libelle = compte.libelle;
+        select.appendChild(opt);
+    });
+    // Réinitialiser Select2
+    $(select).trigger('change');
+}
+
+
+async function ouvrirModalCreateCompte(sens) {
+    // Reset du formulaire
+    document.getElementById('create-compte-sens').value = sens;
+    document.getElementById('new-compte-numero').value = '';
+    document.getElementById('new-compte-libelle').value = '';
+    document.getElementById('new-compte-classe').value = '';
+
+    // Nettoyer les erreurs
+    document.querySelectorAll('#modal-create-compte .is-invalid').forEach(el => {
+        el.classList.remove('is-invalid');
+    });
+    document.querySelectorAll('#modal-create-compte .invalid-feedback').forEach(el => {
+        el.textContent = '';
+    });
+
+    // Charger les classes (si pas déjà fait)
+    await chargerClasses();
+
+    // Ouvrir la modale
+    $('#modal-create-compte').modal('show');
+}
+
+async function chargerClasses() {
+    const select = document.getElementById('new-compte-classe');
+
+    // Si déjà chargé, ne pas recharger
+    if (select.options.length > 1) return;
+
+    try {
+        const data = await compteComptaService.listClasses();
+        const classes = data.member || [];
+
+        select.innerHTML = '<option value="">-- Choisir une classe --</option>';
+        classes.forEach(classe => {
+            const opt = document.createElement('option');
+            opt.value = classe['@id'];
+            opt.textContent = `${classe.numero} - ${classe.libelle}`;
+            select.appendChild(opt);
+        });
+    } catch (error) {
+        console.error('Erreur chargement classes :', error);
+    }
+}
+
+async function creerCompte() {
+    const sens = document.getElementById('create-compte-sens').value;
+    const numero = document.getElementById('new-compte-numero').value.trim();
+    const libelle = document.getElementById('new-compte-libelle').value.trim();
+    const classeIri = document.getElementById('new-compte-classe').value;
+
+    let hasError = false;
+
+    if (!numero) {
+        showFieldError('#new-compte-numero', 'Le numéro est obligatoire.');
+        hasError = true;
+    }
+    if (!libelle) {
+        showFieldError('#new-compte-libelle', 'Le libellé est obligatoire.');
+        hasError = true;
+    }
+    if (!classeIri) {
+        showFieldError('#new-compte-classe', 'La classe est obligatoire.');
+        hasError = true;
+    }
+
+    if (hasError) return;
+
+    try {
+        // Récupérer la nature de la classe
+        const classes = await compteComptaService.listClasses();
+        const classeData = classes.member?.find(c => c['@id'] === classeIri);
+
+        const payload = {
+            numero: numero,
+            libelle: libelle,
+            natureCompte: classeData?.nature || null,
+            classeCompta: classeIri,
+            estActif: true,
+        };
+
+        console.log('Création compte :', payload);
+
+        const newCompte = await compteComptaService.create(payload);
+
+        // Ajouter aux state.comptes
+        state.comptes.push(newCompte);
+
+        // Ajouter aux 2 selects
+        ajouterCompteAuSelect('select-compte-debit', newCompte);
+        ajouterCompteAuSelect('select-compte-credit', newCompte);
+
+        // Sélectionner automatiquement dans le bon sens
+        const targetSelect = sens === 'debit' ? '#select-compte-debit' : '#select-compte-credit';
+        $(targetSelect).val(newCompte['@id']).trigger('change');
+
+        // Fermer la modale
+        $('#modal-create-compte').modal('hide');
+        showToast('Compte créé avec succès.', 'success');
+    } catch (error) {
+        console.error('Erreur création compte :', error);
+        if (error.violations) {
+            const fieldMap = {
+                numero: '#new-compte-numero',
+                libelle: '#new-compte-libelle',
+                classeCompta: '#new-compte-classe',
+            };
+            error.violations.forEach(v => {
+                const fieldId = fieldMap[v.propertyPath];
+                if (fieldId) showFieldError(fieldId, v.message);
+            });
+        } else {
+            showToast('Erreur : ' + error.message, 'error');
+        }
+    }
+}
+
+function ajouterCompteAuSelect(selectId, compte) {
+    const select = document.getElementById(selectId);
+    const opt = document.createElement('option');
+    opt.value = compte['@id'];
+    opt.textContent = `${compte.numero} - ${compte.libelle}`;
+    opt.dataset.numero = compte.numero;
+    opt.dataset.libelle = compte.libelle;
+    select.appendChild(opt);
+
+    $(select).trigger('change');
+}
+
+
+
+// ============ FORMULAIRE MIROIR ============
+function onMontantDebitChange(e) {
+    const montant = e.target.value;
+    // Synchroniser vers crédit
+    document.getElementById('input-montant-credit').value = montant;
+    verifierFormulaireMouvement();
+}
+
+function onMontantCreditChange(e) {
+    const montant = e.target.value;
+    // Synchroniser vers débit
+    document.getElementById('input-montant-debit').value = montant;
+    verifierFormulaireMouvement();
+}
+
+
+function verifierFormulaireMouvement() {
+    const compteDebit = document.getElementById('select-compte-debit').value;
+    const compteCredit = document.getElementById('select-compte-credit').value;
+    const montantDebitStr = document.getElementById('input-montant-debit').value;
+    const montantCreditStr = document.getElementById('input-montant-credit').value;
+
+    const btn = document.getElementById('btn-ajouter-mouvement');
+    const alerteEl = document.getElementById('alerte-depassement');
+
+    // Effacer l'alerte précédente
+    if (alerteEl) alerteEl.style.display = 'none';
+
+    // Vérification 1 : tous les champs remplis
+    if (!compteDebit || !compteCredit || !montantDebitStr || !montantCreditStr) {
+        btn.disabled = true;
+        return;
+    }
+
+    const montantDebit = parseFloat(montantDebitStr);
+    const montantCredit = parseFloat(montantCreditStr);
+
+    // Vérification 2 : montants positifs
+    if (isNaN(montantDebit) || montantDebit <= 0 || isNaN(montantCredit) || montantCredit <= 0) {
+        btn.disabled = true;
+        return;
+    }
+
+    // Vérification 3 : débit = crédit
+    if (Math.abs(montantDebit - montantCredit) >= 0.01) {
+        btn.disabled = true;
+        return;
+    }
+
+    // Vérification 4 : dépassement du montant de la ligne
+    const montantLigne = parseFloat(state.ligneSelectionnee?.montant) || 0;
+    const totalDebitActuel = state.mouvements
+        .filter(m => m.sens === 'debit')
+        .reduce((sum, m) => sum + (parseFloat(m.montant) || 0), 0);
+
+    const totalApresAjout = totalDebitActuel + montantDebit;
+
+    if (totalApresAjout > montantLigne + 0.01) { // +0.01 pour tolérance
+        // Dépassement → on bloque
+        btn.disabled = true;
+
+        if (alerteEl) {
+            const depassement = totalApresAjout - montantLigne;
+            alerteEl.innerHTML = `
+                <i class="fas fa-exclamation-triangle"></i>
+                <strong>Dépassement de ${formatMontant(depassement)}</strong>
+                — Le total (${formatMontant(totalApresAjout)}) dépasse
+                le montant de la ligne (${formatMontant(montantLigne)}).
+            `;
+            alerteEl.style.display = 'block';
+        }
+        return;
+    }
+
+    // Tout est OK
+    btn.disabled = false;
+}
+
+// ============ AJOUT D'UN MOUVEMENT ============
+async function ajouterMouvement() {
+    if (!state.ligneSelectionnee) {
+        showToast('Aucune ligne sélectionnée.', 'error');
+        return;
+    }
+
+    const compteDebitIri = document.getElementById('select-compte-debit').value;
+    const compteCreditIri = document.getElementById('select-compte-credit').value;
+    const montant = parseFloat(document.getElementById('input-montant-debit').value);
+
+    if (!compteDebitIri || !compteCreditIri || !montant || montant <= 0) {
+        showToast('Veuillez remplir tous les champs.', 'error');
+        return;
+    }
+
+    // Créer deux mouvements : 1 débit + 1 crédit
+    const mouvementDebit = {
+        ligneOperation: state.ligneSelectionnee['@id'],
+        compteCompta: compteDebitIri,
+        sens: 'debit',
+        montant: montant,
+        valide: false,
+    };
+
+    const mouvementCredit = {
+        ligneOperation: state.ligneSelectionnee['@id'],
+        compteCompta: compteCreditIri,
+        sens: 'credit',
+        montant: montant,
+        valide: false,
+    };
+
+    try {
+        document.getElementById('btn-ajouter-mouvement').disabled = true;
+        document.getElementById('btn-ajouter-mouvement').innerHTML =
+            '<i class="fas fa-spinner fa-spin"></i> Enregistrement...';
+
+        // Créer les 2 mouvements
+        const [resDebit, resCredit] = await Promise.all([
+            mouvementService.create(mouvementDebit),
+            mouvementService.create(mouvementCredit),
+        ]);
+
+        // Ajouter au state (avec les infos du compte pour affichage)
+        const compteDebit = state.comptes.find(c => c['@id'] === compteDebitIri);
+        const compteCredit = state.comptes.find(c => c['@id'] === compteCreditIri);
+
+        state.mouvements.push({
+            ...resDebit,
+            sens: 'debit',
+            compte: compteDebit,
+        });
+        state.mouvements.push({
+            ...resCredit,
+            sens: 'credit',
+            compte: compteCredit,
+        });
+
+        // Rafraîchir le tableau
+        renderMouvements();
+        updateRecapEquilibre();
+
+        // Reset du formulaire
+        resetFormulaireMouvement();
+
+        showToast('Mouvement ajouté.', 'success');
+    } catch (error) {
+        console.error('Erreur ajout mouvement :', error);
+        showToast('Erreur : ' + error.message, 'error');
+    } finally {
+        document.getElementById('btn-ajouter-mouvement').innerHTML =
+            '<i class="fas fa-plus"></i> Ajouter le mouvement';
+        document.getElementById('btn-ajouter-mouvement').disabled = true;
+    }
+}
+
+function resetFormulaireMouvement() {
+    $('#select-compte-debit').val('').trigger('change');
+    $('#select-compte-credit').val('').trigger('change');
+    document.getElementById('input-montant-debit').value = '';
+    document.getElementById('input-montant-credit').value = '';
+    verifierFormulaireMouvement();
+}
+
+
+async function supprimerMouvement(index) {
+    const mouvement = state.mouvements[index];
+    if (!mouvement) return;
+
+    if (!confirm('Supprimer ce mouvement ?')) return;
+
+    try {
+        const mouvementId = extractId(mouvement['@id']);
+        await mouvementService.delete(mouvementId);
+
+        state.mouvements.splice(index, 1);
+        renderMouvements();
+        updateRecapEquilibre();
+        showToast('Mouvement supprimé.', 'success');
+    } catch (error) {
+        showToast('Erreur : ' + error.message, 'error');
+    }
+}
+
+
+function updateRecapEquilibre() {
+    const ligne = state.ligneSelectionnee;
+    if (!ligne) return;
+
+    const montantLigne = parseFloat(ligne.montant) || 0;
+
+    let totalDebit = 0;
+    let totalCredit = 0;
+
+    state.mouvements.forEach(m => {
+        if (m.sens === 'debit') totalDebit += parseFloat(m.montant) || 0;
+        if (m.sens === 'credit') totalCredit += parseFloat(m.montant) || 0;
+    });
+
+    const resteADispatcher = montantLigne - totalDebit;
+
+    // Affichage
+    document.getElementById('recap-montant-ligne').textContent = formatMontant(montantLigne);
+    document.getElementById('recap-total-debit').textContent = formatMontant(totalDebit);
+    document.getElementById('recap-total-credit').textContent = formatMontant(totalCredit);
+
+    // Ajouter l'affichage du reste (nouvelle ligne)
+    const recapResteEl = document.getElementById('recap-reste');
+    if (recapResteEl) {
+        recapResteEl.textContent = formatMontant(resteADispatcher);
+        recapResteEl.className = resteADispatcher > 0.01
+            ? 'text-warning font-weight-bold'
+            : 'text-success font-weight-bold';
+    }
+
+    const ecart = totalDebit - totalCredit;
+    const ecartEl = document.getElementById('recap-ecart');
+    const progressBar = document.getElementById('recap-progress');
+    const btnTerminer = document.getElementById('btn-terminer-ligne');
+
+    if (Math.abs(ecart) < 0.01 && Math.abs(resteADispatcher) < 0.01) {
+        // Équilibré ET correspond au montant de la ligne
+        ecartEl.className = 'badge badge-success';
+        ecartEl.textContent = '0 ✅';
+        progressBar.style.width = '100%';
+        progressBar.className = 'progress-bar bg-success';
+        btnTerminer.disabled = false;
+    } else if (Math.abs(ecart) < 0.01) {
+        // Équilibré mais pas au montant de la ligne
+        ecartEl.className = 'badge badge-warning';
+        ecartEl.textContent = `Reste à dispatcher : ${formatMontant(resteADispatcher)}`;
+        const pct = montantLigne > 0 ? (totalDebit / montantLigne) * 100 : 0;
+        progressBar.style.width = `${Math.min(100, pct)}%`;
+        progressBar.className = 'progress-bar bg-warning';
+        btnTerminer.disabled = true;
+    } else {
+        // Non équilibré (ne devrait jamais arriver car on ajoute toujours des paires équilibrées)
+        ecartEl.className = 'badge badge-danger';
+        ecartEl.textContent = formatMontant(Math.abs(ecart));
+        progressBar.style.width = '50%';
+        progressBar.className = 'progress-bar bg-danger';
+        btnTerminer.disabled = true;
+    }
+}
+
+
+function remplirRecapLigneValidee() {
+    const ligne = state.ligneSelectionnee;
+    if (!ligne) return;
+
+    // En-tête
+    document.getElementById('recap-designation').textContent = ligne.designation || '-';
+    document.getElementById('recap-montant-valide').textContent = formatMontant(ligne.montant);
+
+    // Tableau des mouvements
+    const tbody = document.getElementById('recap-mouvements-body');
+
+    if (state.mouvements.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="3" class="text-center text-muted py-2">Aucun mouvement.</td></tr>';
+        return;
+    }
+
+    // Trier : débits d'abord, puis crédits (pour une lecture comptable)
+    const sorted = [...state.mouvements].sort((a, b) => {
+        if (a.sens === b.sens) return 0;
+        return a.sens === 'debit' ? -1 : 1;
+    });
+
+    tbody.innerHTML = sorted.map(m => {
+        const estDebit = m.sens === 'debit';
+        const numeroCompte = m.compte?.numero || '-';
+        const libelleCompte = m.compte?.libelle || '';
+
+        return `
+            <tr>
+                <td class="text-danger text-right">${estDebit ? formatMontant(m.montant) : '-'}</td>
+                <td class="text-success text-right">${!estDebit ? formatMontant(m.montant) : '-'}</td>
+                <td>
+                    <small><strong>${numeroCompte}</strong> ${libelleCompte}</small>
+                </td>
+            </tr>
+        `;
+    }).join('');
+
+    // Totaux
+    const totalDebit = state.mouvements
+        .filter(m => m.sens === 'debit')
+        .reduce((sum, m) => sum + (parseFloat(m.montant) || 0), 0);
+    const totalCredit = state.mouvements
+        .filter(m => m.sens === 'credit')
+        .reduce((sum, m) => sum + (parseFloat(m.montant) || 0), 0);
+
+    document.getElementById('recap-total-debit').textContent = formatMontant(totalDebit);
+    document.getElementById('recap-total-credit').textContent = formatMontant(totalCredit);
+
+    // Badge équilibre
+    const badge = document.getElementById('recap-badge-equilibre');
+    const montantLigne = parseFloat(ligne.montant) || 0;
+
+    if (Math.abs(totalDebit - totalCredit) < 0.01 && Math.abs(totalDebit - montantLigne) < 0.01) {
+        badge.className = 'badge badge-success';
+        badge.innerHTML = '<i class="fas fa-check"></i> Équilibré';
+    } else {
+        badge.className = 'badge badge-warning';
+        badge.innerHTML = '<i class="fas fa-exclamation-triangle"></i> Vérifier';
+    }
+}

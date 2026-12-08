@@ -1,0 +1,134 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Extraction - Pièce {{ piece.numero }}{% endblock %}
+
+{% block body %}
+
+<script id="page-data" type="application/json">
+{{ {
+    pieceId: pieceId,
+    montantTotal: piece.montantTotal
+}|json_encode|raw }}
+</script>
+<div class="container-fluid py-4">
+    <!-- Loader -->
+    <div id="ocr-loader" class="text-center py-5">
+        <div class="spinner-border text-success" style="width: 4rem; height: 4rem;" role="status"></div>
+        <h4 class="mt-4">Analyse du document par l'IA en cours...</h4>
+        <p class="text-muted">Veuillez patienter (30 à 60 secondes).</p>
+    </div>
+
+    <!-- Zone de résultat -->
+    <div id="ocr-content" style="display: none;">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h3>Extraction de la pièce : {{ piece.numero }}</h3>
+            <div>
+                <a href="{{ path('app_pieces_list') }}" class="btn btn-secondary">Annuler</a>
+                <button type="button" class="btn btn-lg btn-success" id="btn-valider-extraction">
+                    <i class="fas fa-check-circle"></i> Valider l'extraction
+                </button>
+            </div>
+        </div>
+
+        <div class="alert alert-info d-flex justify-content-between align-items-center">
+            <span><i class="fas fa-info-circle"></i> Vérifiez et ajustez les lignes. Le total doit correspondre au montant de la pièce.</span>
+            <button type="button" class="btn btn-sm btn-primary" id="btn-ajouter-ligne-modal">
+                <i class="fas fa-plus"></i> Ajouter une ligne
+            </button>
+        </div>
+
+        <div class="card card-outline card-success">
+            <div class="card-body p-0">
+                <table class="table table-bordered table-striped mb-0" id="table-extraction">
+                    <thead class="thead-dark">
+                        <tr>
+                            <th style="width: 50px;">#</th>
+                            <th>Désignation</th>
+                            <th style="width: 150px;">Montant</th>
+                            <th style="width: 200px;">Type opération</th>
+                            <th style="width: 200px;">Journal (Obligatoire)</th>
+                            <th style="width: 100px;" class="text-center">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="table-extraction-body">
+                        <!-- Rempli par JS -->
+                    </tbody>
+                    <tfoot class="bg-light">
+                    <!--     <tr>
+                            <td colspan="2" class="text-right font-weight-bold">Total saisi :</td>
+                            <td><span id="total-saisi" class="font-weight-bold text-danger">0</span> FCFA</td>
+                            <td colspan="3" class="text-right">
+                                Montant de la pièce : <strong>{{ piece.montantTotal|number_format(0, ',', ' ') }} FCFA</strong>
+                            </td>
+                        </tr>
+ -->
+                        <tr>
+                            <td colspan="2" class="text-right font-weight-bold">Total saisi :</td>
+                            <td>
+                                <span id="total-saisi" class="font-weight-bold text-danger">0</span> FCFA
+                                <!-- BOUTON D'AJUSTEMENT -->
+                                <button type="button" class="btn btn-sm btn-outline-warning ml-2" id="btn-ajuster-ecart" style="display:none;">
+                                    <i class="fas fa-magic"></i> Ajouter la remise
+                                </button>
+                            </td>
+                            <td colspan="3" class="text-right">
+                                Montant de la pièce : <strong>{{ piece.montantTotal|number_format(0, ',', ' ') }} FCFA</strong>
+                            </td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL AJOUT / MODIFICATION -->
+<div class="modal fade" id="modal-ligne-ocr" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title" id="modal-ligne-ocr-title">Ajouter une ligne</h5>
+                <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="edit-index">
+                <div class="form-group">
+                    <label>Désignation</label>
+                    <input type="text" class="form-control" id="input-designation" required>
+                </div>
+                <div class="form-group">
+                    <label>Montant</label>
+                    <input type="number" step="0.01" class="form-control" id="input-montant" required>
+                </div>
+                <div class="form-group">
+                    <label>Type Opération (Optionnel)</label>
+                    <select class="form-control" id="input-type-operation" style="width: 100%;">
+                        <option value="">-- Aucun --</option>
+                        <!-- Rempli par JS -->
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Journal (Obligatoire)</label>
+                    <select class="form-control" id="input-journal" style="width: 100%;">
+                        <option value="">-- Choisir --</option>
+                        <!-- Rempli par JS -->
+                    </select>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">Annuler</button>
+                <button type="button" class="btn btn-primary" id="btn-save-ligne-modal">Enregistrer</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block javascripts %}
+    {{ parent() }}
+    <script type="module">
+        import 'extractionPage';
+    </script>
+{% endblock %}

@@ -1,0 +1,248 @@
+// assets/js/pages/extraction-ocr.js
+
+import ocrService from 'OcrService';
+import { formatMontant, parseMontant } from 'formatUtils';
+import { showModal, hideModal, showToast } from 'modalUtils';
+
+// ============ ÉTAT ============
+const state = {
+    pieceId: null,
+    montantTotal: 0,
+    lignes: [],
+    journaux: [],
+    typesOperations: []
+};
+
+// ============ INITIALISATION ============
+document.addEventListener('DOMContentLoaded', () => {
+    const dataScript = document.getElementById('page-data');
+    if (!dataScript) return console.error('page-data introuvable');
+
+    const pageData = JSON.parse(dataScript.textContent);
+    state.pieceId = pageData.pieceId;
+    state.montantTotal = parseFloat(pageData.montantTotal) || 0;
+    state.journaux = pageData.journaux || [];
+    state.typesOperations = pageData.typesOperations || [];
+
+    initModalSelects();
+    lancerExtraction();
+    bindEvents();
+});
+
+// ============ INITIALISATION DES SELECTS DANS LE MODAL ============
+function initModalSelects() {
+    // Remplir le select des journaux
+    const journalSelect = $('#input-journal');
+    state.journaux.forEach(j => {
+        journalSelect.append(new Option(j.nom || j.libelle, j.id || j['@id']));
+    });
+
+    // Remplir le select des types d'opérations
+    const typeOpSelect = $('#input-type-operation');
+    state.typesOperations.forEach(t => {
+        typeOpSelect.append(new Option(t.nom || t.libelle, t.id || t['@id']));
+    });
+
+    // Init Select2 dans le modal
+    journalSelect.select2({ dropdownParent: $('#modal-ligne-ocr'), width: '100%' });
+    typeOpSelect.select2({ dropdownParent: $('#modal-ligne-ocr'), width: '100%' });
+}
+
+// ============ EXTRACTION ============
+async function lancerExtraction() {
+    try {
+        const response = await ocrService.extractPiece(state.pieceId);
+        const extractedLignes = response.extracted.lignes || [];
+
+        state.lignes = extractedLignes.map(l => ({
+            designation: l.designation || '',
+            montant: parseFloat(l.montant) || 0,
+            typeOperationId: '',
+            journalId: ''
+        }));
+
+        renderTable();
+        document.getElementById('ocr-loader').style.display = 'none';
+        document.getElementById('ocr-content').style.display = 'block';
+    } catch (error) {
+        showToast("Erreur d'extraction : " + error.message, 'error');
+        setTimeout(() => window.location.href = '/pieces', 2000);
+    }
+}
+
+// ============ RENDU DU TABLEAU ============
+function renderTable() {
+    const tbody = document.getElementById('table-extraction-body');
+    tbody.innerHTML = '';
+
+    // Préparation des options HTML
+    const optionsTypeOp = state.typesOperations.map(t => `<option value="${t.id || t['@id']}">${t.nom || t.libelle}</option>`).join('');
+    const optionsJournal = state.journaux.map(j => `<option value="${j.id || j['@id']}">${j.nom || j.libelle}</option>`).join('');
+
+    state.lignes.forEach((ligne, index) => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+            <td class="text-center font-weight-bold">${index + 1}</td>
+            <td><input type="text" class="form-control input-edit-designation" data-index="${index}" value="${ligne.designation}"></td>
+            <td><input type="number" step="0.01" class="form-control input-edit-montant text-right" data-index="${index}" value="${ligne.montant}"></td>
+            <td>
+                <select class="form-control select-edit-type-op" data-index="${index}">
+                    <option value="">-- Aucun --</option>${optionsTypeOp}
+                </select>
+            </td>
+            <td>
+                <select class="form-control select-edit-journal" data-index="${index}">
+                    <option value="">-- Choisir --</option>${optionsJournal}
+                </select>
+            </td>
+            <td class="text-center">
+                <button class="btn btn-sm btn-warning btn-edit-modal" data-index="${index}"><i class="fas fa-edit"></i></button>
+                <button class="btn btn-sm btn-danger btn-delete"><i class="fas fa-trash"></i></button>
+            </td>
+        `;
+        tbody.appendChild(tr);
+    });
+
+    // Initialiser Select2 sur les nouveaux éléments
+    $('.select-edit-type-op').select2({ width: '100%' });
+    $('.select-edit-journal').select2({ width: '100%' });
+
+    // Affecter les valeurs existantes
+    state.lignes.forEach((ligne, index) => {
+        $(`.select-edit-type-op[data-index="${index}"]`).val(ligne.typeOperationId).trigger('change');
+        $(`.select-edit-journal[data-index="${index}"]`).val(ligne.journalId).trigger('change');
+    });
+
+    // Recalculer le total
+    updateTotal();
+}
+
+// ============ MISE A JOUR DU TOTAL ============
+function updateTotal() {
+    const total = state.lignes.reduce((sum, l) => sum + parseFloat(l.montant || 0), 0);
+    const totalEl = document.getElementById('total-saisi');
+    
+    totalEl.textContent = formatMontant(total);
+
+    if (Math.abs(total - state.montantTotal) < 0.01) {
+        totalEl.className = 'font-weight-bold text-success';
+    } else {
+        totalEl.className = 'font-weight-bold text-danger';
+    }
+}
+
+// ============ BIND EVENTS ============
+function bindEvents() {
+    // Édition directe dans le tableau
+    $(document).on('change', '.input-edit-designation', function() {
+        state.lignes[$(this).data('index')].designation = $(this).val();
+    });
+
+    $(document).on('change', '.input-edit-montant', function() {
+        state.lignes[$(this).data('index')].montant = parseFloat($(this).val()) || 0;
+        updateTotal();
+    });
+
+    $(document).on('change', '.select-edit-type-op', function() {
+        state.lignes[$(this).data('index')].typeOperationId = $(this).val();
+    });
+
+    $(document).on('change', '.select-edit-journal', function() {
+        state.lignes[$(this).data('index')].journalId = $(this).val();
+    });
+
+    // Suppression directe
+    $(document).on('click', '.btn-delete', function() {
+        if(confirm('Supprimer cette ligne ?')) {
+            const index = $(this).closest('tr').find('.input-edit-designation').data('index');
+            state.lignes.splice(index, 1);
+            renderTable();
+        }
+    });
+
+    // Ouverture du modal pour AJOUT
+    $('#btn-ajouter-ligne-modal').on('click', function() {
+        $('#edit-index').val('');
+        $('#input-designation').val('');
+        $('#input-montant').val('');
+        $('#input-type-operation').val('').trigger('change');
+        $('#input-journal').val('').trigger('change');
+        $('#modal-ligne-ocr-title').text('Ajouter une ligne');
+        showModal('modal-ligne-ocr');
+    });
+
+    // Ouverture du modal pour MODIFICATION
+    $(document).on('click', '.btn-edit-modal', function() {
+        const index = $(this).data('index');
+        const ligne = state.lignes[index];
+        
+        $('#edit-index').val(index);
+        $('#input-designation').val(ligne.designation);
+        $('#input-montant').val(ligne.montant);
+        $('#input-type-operation').val(ligne.typeOperationId).trigger('change');
+        $('#input-journal').val(ligne.journalId).trigger('change');
+        $('#modal-ligne-ocr-title').text('Modifier la ligne');
+        showModal('modal-ligne-ocr');
+    });
+
+    // Sauvegarde depuis le modal
+    $('#btn-save-ligne-modal').on('click', function() {
+        const index = $('#edit-index').val();
+        const designation = $('#input-designation').val().trim();
+        const montant = parseMontant($('#input-montant').val());
+        const journalId = $('#input-journal').val();
+        const typeOperationId = $('#input-type-operation').val();
+
+        if (!designation || montant === null) {
+            return showToast('Veuillez remplir la désignation et un montant valide.', 'error');
+        }
+        if (!journalId) {
+            return showToast('Le journal est obligatoire.', 'error');
+        }
+
+        const nouvelleLigne = { designation, montant, typeOperationId, journalId };
+
+        if (index === '') {
+            state.lignes.push(nouvelleLigne);
+        } else {
+            state.lignes[index] = nouvelleLigne;
+        }
+
+        renderTable();
+        hideModal('modal-ligne-ocr');
+    });
+
+    // Validation finale
+    $('#btn-valider-extraction').on('click', async function() {
+        const total = state.lignes.reduce((sum, l) => sum + parseFloat(l.montant || 0), 0);
+        
+        if (Math.abs(total - state.montantTotal) > 0.01) {
+            return showToast("Erreur : Le total des lignes ne correspond pas au montant de la pièce.", 'error');
+        }
+
+        const journalManquant = state.lignes.some(l => !l.journalId);
+        if (journalManquant) {
+            return showToast("Veuillez sélectionner un journal pour toutes les lignes.", 'error');
+        }
+
+        const btn = $(this);
+        btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i> Enregistrement...');
+
+        try {
+            // On extrait l'ID numérique si les selects renvoient une IRI
+            const lignesPayload = state.lignes.map(l => ({
+                designation: l.designation,
+                montant: l.montant,
+                journalId: String(l.journalId).split('/').pop(),
+                typeOperationId: l.typeOperationId ? String(l.typeOperationId).split('/').pop() : null
+            }));
+
+            await ocrService.validerExtraction(state.pieceId, lignesPayload);
+            showToast('Extraction validée avec succès.', 'success');
+            setTimeout(() => window.location.href = '/pieces', 1000);
+        } catch (error) {
+            showToast("Erreur de validation : " + error.message, 'error');
+            btn.prop('disabled', false).html('<i class="fas fa-check-circle"></i> Valider l\'extraction');
+        }
+    });
+}

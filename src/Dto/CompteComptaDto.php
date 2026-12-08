@@ -7,7 +7,7 @@ class CompteComptaDto
     public string $id;
     public string $numero;
     public string $libelle;
-    public ?string $nature;
+    public ?string $natureCompte;
     public bool $estActif;
     /** @var CompteComptaDto[] */
     public array $sousComptes = [];

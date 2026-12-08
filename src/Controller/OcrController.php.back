@@ -1,0 +1,35 @@
+<?php
+
+namespace App\Controller;
+
+use App\Repository\PieceRepository;
+use App\Service\OcrService;
+use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Annotation\Route;
+
+class OcrController extends AbstractController
+{
+    #[Route('/api/pieces/{id}/extract', name: 'api_piece_extract', methods: ['POST'])]
+    public function extract(int $id, PieceRepository $pieceRepo, OcrService $ocrService): JsonResponse
+    {
+        $piece = $pieceRepo->find($id);
+
+        if (!$piece) {
+            return new JsonResponse(['error' => 'Pièce introuvable.'], Response::HTTP_NOT_FOUND);
+        }
+
+        if (!$piece->getCheminFichier()) {
+            return new JsonResponse(['error' => 'Aucun fichier associé à cette pièce.'], Response::HTTP_BAD_REQUEST);
+        }
+
+        try {
+            // On passe le chemin relatif stocké en base
+            $result = $ocrService->extractFromPiece($piece->getCheminFichier());
+            return new JsonResponse($result);
+        } catch (\Exception $e) {
+            return new JsonResponse(['error' => $e->getMessage()], Response::HTTP_INTERNAL_SERVER_ERROR);
+        }
+    }
+}

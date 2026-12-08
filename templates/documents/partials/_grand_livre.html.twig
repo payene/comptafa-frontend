@@ -1,0 +1,69 @@
+{# documents/partials/_grand_livre.html.twig #}
+
+{% if document.donnees.comptes is empty %}
+    <div class="alert alert-warning">Aucun mouvement validé sur cette période.</div>
+{% endif %}
+
+<style type="text/css">
+    table, tr, th,td{
+        border:1px solid;
+    }
+</style>
+
+<table border="2" >
+    <thead>
+        <tr>
+            <td colspan="6" class="text-center">
+                <h2>GRAND LIVRE</h2>
+                <p class="mb-1">
+                    Exercice : <strong>{{ document.exercice.nom }}</strong>
+                    — Période : {{ document.criteres.dateDebut|date('d/m/Y') }} au {{ document.criteres.dateFin|date('d/m/Y') }}
+                </p>
+                <p class="text-muted small">
+                    Généré le {{ document.readyAt|date('d/m/Y H:i') }}
+                    — Référence : DOC-{{ document.id }}
+                </p>
+            </td>
+        </tr>
+    </thead>
+    <tbody>
+        {% for compte in document.donnees.comptes %}
+        <tr>
+            <td colspan="2"> <b>Classe {{ compte.classeNumero ?? '?' }}</b></td>
+            <td colspan="4"> <b><i> {{ compte.numero }} — {{ compte.libelle }} </i> </b></td>
+        </tr>
+        <tr>
+            <th class="text-center"> Date </th>
+            <th class="text-center"> N° Pièce </th>
+            <th class="text-center"> Libellé </th>
+            <th class="text-center"> Débit </th>
+            <th class="text-center"> Crédit </th>
+            <th class="text-center"> Solde </th>
+        </tr>
+        {% for mvt in compte.mouvements %}
+        <tr>
+            <td>{{ mvt.date|date('d/m/Y') }}</td>
+            <td>{{ mvt.numeroPiece }}</td>
+            <td>{{ mvt.libelle }}</td>
+            <td class="text-right text-danger">{{ mvt.debit > 0 ? mvt.debit|number_format(2, ',', ' ') : '' }}</td>
+            <td class="text-right text-success">{{ mvt.credit > 0 ? mvt.credit|number_format(2, ',', ' ') : '' }}</td>
+            <td class="text-right font-weight-bold {{ mvt.solde >= 0 ? 'text-dark' : 'text-success' }}">
+                {{ mvt.solde|number_format(2, ',', ' ') }}
+                {% if mvt.solde > 0 %}(D){% elseif mvt.solde < 0 %}(C){% endif %}
+            </td>
+        </tr>
+        {% endfor %}
+        <tr>
+            <td colspan="3" class="text-right">TOTAUX DU COMPTE</td>
+            <td class="text-center text-danger">{{ compte.totaux.debit|number_format(2, ',', ' ') }}</td>
+            <td class="text-center text-success">{{ compte.totaux.credit|number_format(2, ',', ' ') }}</td>
+            <td class="text-center">
+                {{ compte.soldeFinal|number_format(2, ',', ' ') }}
+                {% if compte.soldeFinal > 0 %}<span class="badge badge-dark">Débiteur</span>
+                {% elseif compte.soldeFinal < 0 %}<span class="badge badge-success">Créditeur</span>
+                {% endif %}
+            </td>
+        </tr>  
+        {% endfor %}      
+    </tbody>
+</table>

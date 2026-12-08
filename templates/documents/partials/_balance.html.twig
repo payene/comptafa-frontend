@@ -1,0 +1,84 @@
+{# documents/partials/_balance.html.twig #}
+
+<style type="text/css">
+    table, tr, th,td{
+        border:1px solid;
+    }
+</style>
+<table border="2" >
+    <thead>
+        <tr>
+            <td colspan="6" class="text-center">
+                <h2>BALANCE GÉNÉRALE</h2>
+                <p class="mb-1">
+                    Exercice : <strong>{{ document.exercice.nom }}</strong>
+                    — Période : {{ document.criteres.dateDebut|date('d/m/Y') }} au {{ document.criteres.dateFin|date('d/m/Y') }}
+                </p>
+                <p class="text-muted small">
+                    Générée le {{ document.readyAt|date('d/m/Y H:i') }}
+                    — Référence : DOC-{{ document.id }}
+                </p>
+            </td>
+        </tr>
+    </thead>
+    <tbody>
+        <tr>
+            <th rowspan="2" class="align-middle">Compte</th>
+            <th rowspan="2" class="align-middle">Libellé</th>
+            <th colspan="2" class="text-center">Mouvements</th>
+            <th colspan="2" class="text-center">Soldes</th>
+        </tr>
+        <tr>
+            <th class="text-right text-danger" >Débit</th>
+            <th class="text-right text-success" >Crédit</th>
+            <th class="text-right" >Débiteur</th>
+            <th class="text-right" >Créditeur</th>
+        </tr>
+
+        {% for compte in document.donnees.comptes %}
+        <tr>
+            <td><strong>{{ compte.numero }}</strong></td>
+            <td>
+                <small class="text-muted">Classe {{ compte.classeNumero }} —</small>
+                {{ compte.libelle }}
+            </td>
+            <td class="text-right">{{ compte.debit > 0 ? compte.debit|number_format(2, ',', ' ') : '' }}</td>
+            <td class="text-right">{{ compte.credit > 0 ? compte.credit|number_format(2, ',', ' ') : '' }}</td>
+            <td class="text-right">{{ compte.soldeDebiteur > 0 ? compte.soldeDebiteur|number_format(2, ',', ' ') : '' }}</td>
+            <td class="text-right">{{ compte.soldeCrediteur > 0 ? compte.soldeCrediteur|number_format(2, ',', ' ') : '' }}</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+    <tfoot class="bg-dark text-white font-weight-bold">
+        <tr>
+            <td colspan="2" class="text-right">TOTAUX GÉNÉRAUX</td>
+            <td class="text-right">{{ document.donnees.totaux.debit|number_format(2, ',', ' ') }}</td>
+            <td class="text-right">{{ document.donnees.totaux.credit|number_format(2, ',', ' ') }}</td>
+            <td class="text-right">{{ document.donnees.totaux.soldeDebiteur|number_format(2, ',', ' ') }}</td>
+            <td class="text-right">{{ document.donnees.totaux.soldeCrediteur|number_format(2, ',', ' ') }}</td>
+        </tr>
+
+        {# Vérification d'équilibre #}
+        {% set ecartMouvements = (document.donnees.totaux.debit - document.donnees.totaux.credit)|abs %}
+        {% set ecartSoldes = (document.donnees.totaux.soldeDebiteur - document.donnees.totaux.soldeCrediteur)|abs %}
+
+        <tr>
+            <td colspan="2">
+                <strong>Équilibre des mouvements :</strong>
+                {% if ecartMouvements < 0.01 %}
+                    <span class="badge badge-success"><i class="fas fa-check"></i> Débit = Crédit</span>
+                {% else %}
+                    <span class="badge badge-danger">Écart : {{ ecartMouvements|number_format(2, ',', ' ') }} FCFA</span>
+                {% endif %}
+            </td>
+            <td colspan="4">
+                <strong>Équilibre des soldes :</strong>
+                {% if ecartSoldes < 0.01 %}
+                    <span class="badge badge-success"><i class="fas fa-check"></i> Soldes débiteurs = Soldes créditeurs</span>
+                {% else %}
+                    <span class="badge badge-danger">Écart : {{ ecartSoldes|number_format(2, ',', ' ') }} FCFA</span>
+                {% endif %}
+            </td>
+        </tr>
+    </tfoot>
+</table>

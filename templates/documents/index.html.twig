@@ -1,0 +1,144 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Mes Documents{% endblock %}
+
+{% block body %}
+<div class="container-fluid py-3">
+
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h1 class="h3 mb-0"><i class="fas fa-folder-open"></i> Mes Documents</h1>
+        <button class="btn btn-primary" id="btn-nouveau-document">
+            <i class="fas fa-plus"></i> Nouveau document
+        </button>
+    </div>
+
+    <div class="card">
+        <div class="card-body p-0">
+            <table class="table table-hover mb-0">
+                <thead>
+                    <tr>
+                        <th>Type</th>
+                        <th>Exercice</th>
+                        <th>Période</th>
+                        <th>Statut</th>
+                        <th>Demandé le</th>
+                        <th class="text-end">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for doc in documents %}
+                    <tr>
+                        <td>
+                            {% set typeLabel = {
+                                'journal': 'Journal',
+                                'grand_livre': 'Grand Livre',
+                                'balance': 'Balance',
+                                'compte_resultat': 'Compte de résultat',
+                                'bilan': 'Bilan'
+                            }[doc.type] ?? doc.type %}
+                            <i class="fas fa-file-alt text-primary"></i> {{ typeLabel }}
+                        </td>
+                        <td>{{ doc.exercice.nom }}</td>
+                        <td>
+                            <small>
+                                {{ doc.criteres.dateDebut|date('d/m/Y') }}
+                                → {{ doc.criteres.dateFin|date('d/m/Y') }}
+                            </small>
+                        </td>
+                        <td>
+                            {% if doc.statut == 'ready' %}
+                                <span class="badge badge-success">Prêt</span>
+                            {% elseif doc.statut == 'processing' %}
+                                <span class="badge badge-info"><i class="fas fa-spinner fa-spin"></i> En cours</span>
+                            {% elseif doc.statut == 'failed' %}
+                                <span class="badge badge-danger">Échec</span>
+                            {% else %}
+                                <span class="badge badge-secondary">En attente</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ doc.createdAt|date('d/m/Y H:i') }}</td>
+                        <td class="text-end">
+                            {% if doc.statut == 'ready' %}
+                                <a href="{{ path('app_documents_show', {id: doc.id}) }}" class="btn btn-sm btn-primary">
+                                    <i class="fas fa-eye"></i> Consulter
+                                </a>
+                            {% else %}
+                                <button class="btn btn-sm btn-secondary" disabled>
+                                    <i class="fas fa-clock"></i>
+                                </button>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="6" class="text-center text-muted p-4">
+                            Aucun document généré pour l'instant.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+{# Modal de demande #}
+<div class="modal fade" id="modal-nouveau-document" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header bg-primary">
+                <h4 class="modal-title"><i class="fas fa-file-export"></i> Générer un document</h4>
+                <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
+            </div>
+            <div class="modal-body" id="modal-nouveau-document-content">
+                <!-- Chargé par AJAX -->
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block javascripts %}
+{{ parent() }}
+<script>
+document.getElementById('btn-nouveau-document').addEventListener('click', async function() {
+    const content = document.getElementById('modal-nouveau-document-content');
+    content.innerHTML = '<div class="text-center py-4"><i class="fas fa-spinner fa-spin fa-2x"></i></div>';
+    $('#modal-nouveau-document').modal('show');
+
+    try {
+        const response = await fetch('{{ path("app_documents_new") }}');
+        content.innerHTML = await response.text();
+    } catch (e) {
+        content.innerHTML = '<div class="alert alert-danger">Erreur de chargement</div>';
+    }
+});
+
+// Gérer la soumission du formulaire
+document.addEventListener('submit', async function(e) {
+    if (e.target.id !== 'form-nouveau-document') return;
+    e.preventDefault();
+
+    const form = e.target;
+    const formData = new FormData(form);
+
+    try {
+        const response = await fetch('{{ path("app_documents_request") }}', {
+            method: 'POST',
+            body: formData,
+        });
+        const result = await response.json();
+
+        if (result.id) {
+            $('#modal-nouveau-document').modal('hide');
+            alert('✅ ' + result.message);
+            setTimeout(() => window.location.reload(), 1500);
+        } else {
+            alert('❌ ' + (result.error || 'Erreur inconnue'));
+        }
+    } catch (err) {
+        alert('❌ Erreur : ' + err.message);
+    }
+});
+</script>
+{% endblock %}

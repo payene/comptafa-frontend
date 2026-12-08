@@ -1,0 +1,146 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Journal - {{ document.exercice.nom }}{% endblock %}
+
+{% block body %}
+<div class="container-fluid py-3">
+
+    <div class="d-flex justify-content-between align-items-center mb-3 no-print">
+        <div>
+            <a href="{{ path('app_documents_index') }}" class="btn btn-secondary">
+                <i class="fas fa-arrow-left"></i> Retour
+            </a>
+        </div>
+        <div>
+            <button class="btn btn-outline-primary" onclick="window.print()">
+                <i class="fas fa-print"></i> Imprimer / PDF
+            </button>
+            <button class="btn btn-outline-success" id="btn-export-csv">
+                <i class="fas fa-file-csv"></i> Export CSV
+            </button>
+        </div>
+    </div>
+
+    {# En-tête imprimable #}
+    <div class="text-center mb-4">
+        <h2>JOURNAL COMPTABLE</h2>
+        <p class="mb-1">
+            Exercice : <strong>{{ document.exercice.nom }}</strong>
+            — Période : {{ document.criteres.dateDebut|date('d/m/Y') }} au {{ document.criteres.dateFin|date('d/m/Y') }}
+        </p>
+        <p class="text-muted small">
+            Généré le {{ document.readyAt|date('d/m/Y H:i') }}
+            — Référence : DOC-{{ document.id }}
+        </p>
+    </div>
+
+    {% for journal in document.donnees.journaux %}
+    <div class="card mb-4 card card-secondary p-0 cropped-0">
+        <div class="card-header p-0">
+            <h4 class="mb-0">
+                {{ journal.nom }}
+                {% if journal.code %}<span class="badge badge-danger">{{ journal.code }}</span>{% endif %}
+            </h4>
+        </div>
+        <div class="card-body p-1">
+            <table class="table text-nowrap table-sm table-bordered table-striped dataTable dtr-inline mb-0">
+                <thead class="thead-dark">
+                    <tr>
+                        <th >Date</th>
+                        <th >N° Pièce</th>
+                        <th>Libellé</th>
+                        <th>Compte</th>
+                        <th  class="text-right">Débit</th>
+                        <th  class="text-right">Crédit</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for ligne in journal.lignes %}
+                    <tr>
+                        <td>{{ ligne.date|date('d/m/Y') }}</td>
+                        <td>{{ ligne.numeroPiece }}</td>
+                        <td>{{ ligne.libelle }}</td>
+                        <td>
+                            <strong>{{ ligne.compte }}</strong>
+                            <small class="text-muted">{{ ligne.compteLibelle }}</small>
+                        </td>
+                        <td class="text-right text-danger">
+                            {{ ligne.debit > 0 ? ligne.debit|number_format(2, ',', ' ') : '' }}
+                        </td>
+                        <td class="text-right text-success">
+                            {{ ligne.credit > 0 ? ligne.credit|number_format(2, ',', ' ') : '' }}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+                <tfoot class="bg-light font-weight-bold">
+                    <tr>
+                        <td colspan="4" class="text-right">TOTAUX</td>
+                        <td class="text-right text-danger">{{ journal.totaux.debit|number_format(2, ',', ' ') }}</td>
+                        <td class="text-right text-success">{{ journal.totaux.credit|number_format(2, ',', ' ') }}</td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+    </div>
+    {% endfor %}
+
+    {# Totaux généraux #}
+    {% set totalDebitGeneral = 0 %}
+    {% set totalCreditGeneral = 0 %}
+    {% for journal in document.donnees.journaux %}
+        {% set totalDebitGeneral = totalDebitGeneral + journal.totaux.debit %}
+        {% set totalCreditGeneral = totalCreditGeneral + journal.totaux.credit %}
+    {% endfor %}
+    
+    <div class="alert alert-info">
+        <div class="row">
+            <div class="col-md-4">
+                <strong>Total Débit :</strong> {{ totalDebitGeneral|number_format(2, ',', ' ') }} FCFA
+            </div>
+            <div class="col-md-4">
+                <strong>Total Crédit :</strong> {{ totalCreditGeneral|number_format(2, ',', ' ') }} FCFA
+            </div>
+            <div class="col-md-4">
+                {% if (totalDebitGeneral - totalCreditGeneral)|abs < 0.01 %}
+                    <span class="badge alert-success"><i class="fas fa-check"></i> Équilibré</span>
+                {% else %}
+                    <span class="badge badge-danger">Écart : {{ (totalDebitGeneral - totalCreditGeneral)|number_format(2, ',', ' ') }} FCFA</span>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<style media="print">
+    .no-print { display: none !important; }
+    body { background: white; }
+    .card { break-inside: avoid; }
+</style>
+
+<script>
+document.getElementById('btn-export-csv').addEventListener('click', function() {
+    const donnees = {{ document.donnees|json_encode|raw }};
+    let csv = '';
+
+    donnees.journaux.forEach(journal => {
+        csv += `Journal: ${journal.nom}\n`;
+        csv += 'Date;N° Pièce;Libellé;Compte;Libellé Compte;Débit;Crédit\n';
+        
+        journal.lignes.forEach(l => {
+            csv += `${l.date};${l.numeroPiece};${l.ligne_libelle || l.libelle};${l.compte};${l.compteLibelle};${l.debit};${l.credit}\n`;
+        });
+        
+        csv += `TOTAUX;;;;;${journal.totaux.debit};${journal.totaux.credit}\n\n`;
+    });
+
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `journal-${donnees.exercice.nom}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+});
+</script>
+{% endblock %}

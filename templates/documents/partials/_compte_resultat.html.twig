@@ -1,0 +1,173 @@
+<div class="text-center mb-4">
+    <h2>COMPTE DE RÉSULTAT</h2>
+    <p class="mb-1">
+        Exercice : <strong>{{ document.exercice.nom }}</strong>
+        — Période : {{ document.criteres.dateDebut|date('d/m/Y') }} au {{ document.criteres.dateFin|date('d/m/Y') }}
+    </p>
+    <p class="text-muted small">
+        Généré le {{ document.readyAt|date('d/m/Y H:i') }}
+        — Référence : DOC-{{ document.id }}
+        — <em>Document simplifié, à reporter sur le formulaire fiscal officiel</em>
+    </p>
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <table class="table table-sm mb-0">
+            <thead class="thead-dark">
+                <tr>
+                    <th>Rubrique</th>
+                    <th class="text-right" style="width: 160px;">Montant (FCFA)</th>
+                </tr>
+            </thead>
+            <tbody>
+                {# Produits d'exploitation #}
+                <tr class="bg-light font-weight-bold">
+                    <td>Produits d'exploitation</td>
+                    <td class="text-right text-success">
+                        {{ document.donnees.rubriques.produits_exploitation.total|number_format(2, ',', ' ') }}
+                    </td>
+                </tr>
+                {% for compte in document.donnees.rubriques.produits_exploitation.detail %}
+                <tr>
+                    <td class="pl-4"><small><strong>{{ compte.numero }}</strong> — {{ compte.libelle }}</small></td>
+                    <td class="text-right"><small class="text-success">{{ compte.montant|number_format(2, ',', ' ') }}</small></td>
+                </tr>
+                {% endfor %}
+
+                {# Charges d'exploitation #}
+                <tr class="bg-light font-weight-bold">
+                    <td>Charges d'exploitation</td>
+                    <td class="text-right text-danger">
+                        {{ document.donnees.rubriques.charges_exploitation.total|number_format(2, ',', ' ') }}
+                    </td>
+                </tr>
+                {% for compte in document.donnees.rubriques.charges_exploitation.detail %}
+                <tr>
+                    <td class="pl-4"><small><strong>{{ compte.numero }}</strong> — {{ compte.libelle }}</small></td>
+                    <td class="text-right"><small class="text-danger">{{ compte.montant|number_format(2, ',', ' ') }}</small></td>
+                </tr>
+                {% endfor %}
+
+                {# Résultat d'exploitation #}
+                <tr class="border-top font-weight-bold">
+                    <td class="text-primary">RÉSULTAT D'EXPLOITATION</td>
+                    <td class="text-right text-primary">
+                        {{ document.donnees.resultat_exploitation|number_format(2, ',', ' ') }}
+                    </td>
+                </tr>
+
+                {# Produits financiers #}
+                <tr class="bg-light font-weight-bold">
+                    <td>Produits financiers</td>
+                    <td class="text-right text-success">
+                        {{ document.donnees.rubriques.produits_financiers.total|number_format(2, ',', ' ') }}
+                    </td>
+                </tr>
+                {% for compte in document.donnees.rubriques.produits_financiers.detail %}
+                <tr>
+                    <td class="pl-4"><small><strong>{{ compte.numero }}</strong> — {{ compte.libelle }}</small></td>
+                    <td class="text-right"><small class="text-success">{{ compte.montant|number_format(2, ',', ' ') }}</small></td>
+                </tr>
+                {% endfor %}
+
+                {# Charges financières #}
+                <tr class="bg-light font-weight-bold">
+                    <td>Charges financières</td>
+                    <td class="text-right text-danger">
+                        {{ document.donnees.rubriques.charges_financieres.total|number_format(2, ',', ' ') }}
+                    </td>
+                </tr>
+                {% for compte in document.donnees.rubriques.charges_financieres.detail %}
+                <tr>
+                    <td class="pl-4"><small><strong>{{ compte.numero }}</strong> — {{ compte.libelle }}</small></td>
+                    <td class="text-right"><small class="text-danger">{{ compte.montant|number_format(2, ',', ' ') }}</small></td>
+                </tr>
+                {% endfor %}
+
+                {# Résultat financier #}
+                <tr class="border-top font-weight-bold">
+                    <td class="text-primary">RÉSULTAT FINANCIER</td>
+                    <td class="text-right text-primary">
+                        {{ document.donnees.resultat_financier|number_format(2, ',', ' ') }}
+                    </td>
+                </tr>
+
+                {# Résultat des activités ordinaires #}
+                <tr class="border-top font-weight-bold bg-info text-white">
+                    <td>RÉSULTAT DES ACTIVITÉS ORDINAIRES</td>
+                    <td class="text-right">
+                        {{ document.donnees.resultat_activites_ordinaires|number_format(2, ',', ' ') }}
+                    </td>
+                </tr>
+
+                {# Produits HAO #}
+                <tr class="bg-light font-weight-bold">
+                    <td>Produits HAO</td>
+                    <td class="text-right text-success">
+                        {{ document.donnees.rubriques.produits_hao.total|number_format(2, ',', ' ') }}
+                    </td>
+                </tr>
+                {% for compte in document.donnees.rubriques.produits_hao.detail %}
+                <tr>
+                    <td class="pl-4"><small><strong>{{ compte.numero }}</strong> — {{ compte.libelle }}</small></td>
+                    <td class="text-right"><small class="text-success">{{ compte.montant|number_format(2, ',', ' ') }}</small></td>
+                </tr>
+                {% endfor %}
+
+                {# Charges HAO #}
+                <tr class="bg-light font-weight-bold">
+                    <td>Charges HAO</td>
+                    <td class="text-right text-danger">
+                        {{ document.donnees.rubriques.charges_hao.total|number_format(2, ',', ' ') }}
+                    </td>
+                </tr>
+                {% for compte in document.donnees.rubriques.charges_hao.detail %}
+                <tr>
+                    <td class="pl-4"><small><strong>{{ compte.numero }}</strong> — {{ compte.libelle }}</small></td>
+                    <td class="text-right"><small class="text-danger">{{ compte.montant|number_format(2, ',', ' ') }}</small></td>
+                </tr>
+                {% endfor %}
+
+                {# Résultat HAO #}
+                <tr class="border-top font-weight-bold">
+                    <td class="text-primary">RÉSULTAT HAO</td>
+                    <td class="text-right text-primary">
+                        {{ document.donnees.resultat_hao|number_format(2, ',', ' ') }}
+                    </td>
+                </tr>
+
+                {# Résultat avant impôt #}
+                <tr class="border-top font-weight-bold">
+                    <td class="text-primary">RÉSULTAT AVANT IMPÔT</td>
+                    <td class="text-right text-primary">
+                        {{ document.donnees.resultat_avant_impot|number_format(2, ',', ' ') }}
+                    </td>
+                </tr>
+
+                {# Impôt #}
+                <tr class="bg-light font-weight-bold">
+                    <td>Impôt sur le résultat</td>
+                    <td class="text-right text-danger">
+                        {{ document.donnees.rubriques.impot.total|number_format(2, ',', ' ') }}
+                    </td>
+                </tr>
+            </tbody>
+            <tfoot class="bg-dark text-white font-weight-bold">
+                <tr>
+                    <td>
+                        RÉSULTAT NET
+                        {% if document.donnees.resultat_net >= 0 %}
+                            <span class="badge badge-success ml-2">BÉNÉFICE</span>
+                        {% else %}
+                            <span class="badge badge-danger ml-2">PERTE</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-right {{ document.donnees.resultat_net >= 0 ? 'text-success' : 'text-danger' }}">
+                        {{ document.donnees.resultat_net|number_format(2, ',', ' ') }} FCFA
+                    </td>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+</div>

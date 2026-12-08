@@ -1,0 +1,30 @@
+{% extends 'base.html.twig' %}
+
+{% block body %}
+<div class="container">
+    <h1>Test API Client</h1>
+    <button id="test-btn" class="btn btn-primary">Tester /api/me</button>
+    <pre id="result" class="mt-3"></pre>
+</div>
+{% endblock %}
+
+{% block javascripts %}
+{{ parent() }}
+<script type="module">
+    // import apiClient from 'apiClient';
+    // import { config } from "{{ asset('js/config.js') }}";
+    // import { apiClient } from "{{ asset('js/services/ApiClient.js') }}";
+    import  apiClient from "apiClient";
+    import  config  from "config";
+
+    document.getElementById('test-btn').addEventListener('click', async () => {
+        const result = document.getElementById('result');
+        try {
+            const data = await apiClient.get('/api/me');
+            result.textContent = JSON.stringify(data, null, 2);
+        } catch (e) {
+            result.textContent = 'Erreur : ' + e.message;
+        }
+    });
+</script>
+{% endblock %}

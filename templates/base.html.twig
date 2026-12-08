@@ -102,6 +102,20 @@
     <!--begin::Required Plugin(AdminLTE)-->
     <link rel="stylesheet" href="{{ asset('admin-lte/css/adminlte.css') }}" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+
+    <!-- {# ✅ CSS Select2 #} -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/select2-bootstrap4-theme@1.0.0/dist/select2-bootstrap4.min.css">
+
+
+    {# templates/base.html.twig #}
+    <script>
+        window.APP_CONFIG = {
+            apiBaseUrl: '{{ api_base_url }}',
+            jwtToken: '{{ app.session.get("jwt_token")|default("") }}',
+            devise: '{{ devise|default("XOF") }}'
+        };
+    </script>
     <!--end::Required Plugin(AdminLTE)-->
   </head>
   <!--end::Head-->
@@ -153,10 +167,22 @@
                 <a class="nav-link" aria-current="page" href="{{ path('app_plan_comptable') }}"> Plan Intégral </a>
               </li>
               <li class="nav-item">
-                <a class="nav-link" href="../starter.html"> Numérisations </a>
+                <a class="nav-link" href="{{ path('app_piece_upload') }}"> Numérisations </a>
               </li>
               <li class="nav-item">
-                <a class="nav-link" href="../starter.html"> Justificatifs </a>
+                <a class="nav-link" href="{{ path('app_pieces_list') }}"> Justificatifs </a>
+              </li>
+              <li class="nav-item">
+                <a class="nav-link" href="{{ path('app_dispatching') }}"> Ecritures </a>
+              </li>
+              <li class="nav-item">
+                  <a href="{{ path('app_documents_index') }}" class="nav-link">
+                      <i class="fas fa-folder-open"></i>
+                      <span>Mes Documents</span>
+                      {% if documents_ready_count is defined and documents_ready_count > 0 %}
+                          <span class="badge badge-success ml-2">{{ documents_ready_count }}</span>
+                      {% endif %}
+                  </a>
               </li>
               <li class="nav-item dropdown">
                 <a
@@ -308,86 +334,34 @@
         <div class="app-content">
           <!--begin::Container-->
           <div class="container-fluid">
+
+            {# ============ MESSAGES FLASH ============ #}
+            {% for type, messages in app.flashes %}
+              <div class="row g-4">
+                <div class="col-12">
+                {% for message in messages %}
+                    <div class="alert alert-{{ type }} alert-dismissible fade show m-3" role="alert">
+                        {% if type == 'success' %}
+                            <i class="fas fa-check-circle"></i>
+                        {% elseif type == 'error' or type == 'danger' %}
+                            <i class="fas fa-exclamation-circle"></i>
+                        {% elseif type == 'warning' %}
+                            <i class="fas fa-exclamation-triangle"></i>
+                        {% else %}
+                            <i class="fas fa-info-circle"></i>
+                        {% endif %}
+                        {{ message }}
+                        <button type="button" class="close" data-dismiss="alert" aria-label="Close">
+                            <span aria-hidden="true">&times;</span>
+                        </button>
+                    </div>
+                {% endfor %}
+                </div>
+              </div>
+            {% endfor %}
+
             {% block body %}
-            <div class="row g-4">
-              <div class="col-12">
-                <div class="callout callout-info">
-                  A horizontal layout for apps with a handful of top-level sections: the sidebar is
-                  gone and the main navigation moves into the header. Resize the window below the
-                  <code>lg</code> breakpoint to see the menu collapse behind the toggler.
-                </div>
-              </div>
-
-              <div class="col-md-6">
-                <div class="card card-primary card-outline mb-4">
-                  <div class="card-header">
-                    <div class="card-title">How this layout works</div>
-                  </div>
-                  <div class="card-body">
-                    <p>
-                      Three small differences from the default demo pages &mdash; no extra CSS or
-                      layout class required:
-                    </p>
-                    <ul class="mb-0">
-                      <li class="mb-2">
-                        The <code>&lt;aside class="app-sidebar"&gt;</code> element is omitted. The
-                        <code>app-wrapper</code> grid sizes its sidebar column with
-                        <code>auto</code>, so an empty column collapses to zero width and the
-                        content spans the full viewport.
-                      </li>
-                      <li class="mb-2">
-                        The header keeps the <code>app-header</code> class but becomes a regular
-                        Bootstrap <code>navbar-expand-lg</code> with a toggler and a
-                        <code>.navbar-collapse</code> menu &mdash; AdminLTE's PushMenu isn't used at
-                        all.
-                      </li>
-                      <li>
-                        The <code>sidebar-expand-*</code> class is dropped from
-                        <code>&lt;body&gt;</code>, since there is no sidebar to expand.
-                      </li>
-                    </ul>
-                  </div>
-                </div>
-              </div>
-
-              <div class="col-md-6">
-                <div class="card card-success card-outline mb-4">
-                  <div class="card-header">
-                    <div class="card-title">Everything else stays the same</div>
-                  </div>
-                  <div class="card-body">
-                    <p>
-                      Cards, the content header, breadcrumbs, the footer, and the light/dark color
-                      modes all behave exactly as they do on the sidebar pages &mdash; this card is
-                      unmodified AdminLTE markup.
-                    </p>
-                    <p class="mb-2">Monthly report generation</p>
-                    <div
-                      class="progress mb-3"
-                      role="progressbar"
-                      aria-label="Monthly report generation"
-                      aria-valuenow="72"
-                      aria-valuemin="0"
-                      aria-valuemax="100"
-                    >
-                      <div class="progress-bar" style="width: 72%">72%</div>
-                    </div>
-                    <p class="mb-2">Storage used</p>
-                    <div
-                      class="progress mb-3"
-                      role="progressbar"
-                      aria-label="Storage used"
-                      aria-valuenow="45"
-                      aria-valuemin="0"
-                      aria-valuemax="100"
-                    >
-                      <div class="progress-bar text-bg-success" style="width: 45%">45%</div>
-                    </div>
-                    <a href="../index.html" class="btn btn-primary"> Back to the sidebar layout </a>
-                  </div>
-                </div>
-              </div>
-            </div>
+            
             {% endblock %}
           </div>
           <!--end::Container-->
@@ -412,6 +386,7 @@
     </div>
     <!--end::App Wrapper-->
   {% block javascripts %}
+
     <!--begin::Script-->
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
     <!--begin::Third Party Plugin(OverlayScrollbars)-->
@@ -495,6 +470,11 @@
     </script>
     <!--end::Charts follow the colour mode-->
 
+
+    {# ✅ Select2 JS (après jQuery) #}
+    <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+
+
     <!--begin::Color Mode Toggle-->
     <!-- The light/dark/auto switcher ships in adminlte.js as the ColorMode
      module (since 4.1) — no page script needed. Only the no-flash snippet
@@ -502,6 +482,8 @@
     <!--end::Color Mode Toggle-->
 
     <!--end::Script-->
+
+    {% block importmap %}{{ importmap('app') }}{% endblock %}
     {% endblock %}
   </body>
   <!--end::Body-->

@@ -1,0 +1,63 @@
+{% extends 'base.html.twig' %}
+
+{% block body %}
+<div class="container">
+    <h1>Test des services</h1>
+    <button id="btn-journaux" class="btn btn-primary">Tester Journaux</button>
+    <button id="btn-types-op" class="btn btn-info">Tester Types Opération</button>
+    <button id="btn-pieces" class="btn btn-success">Tester Pièces</button>
+    <button id="btn-format" class="btn btn-warning">Tester Formatage</button>
+    <pre id="result" class="mt-3" style="max-height: 500px; overflow-y: auto;"></pre>
+</div>
+{% endblock %}
+
+{% block javascripts %}
+{{ parent() }}
+<script type="module">
+    import journalService from 'journalService';
+    import typeOperationService from 'typeOperationService';
+    import pieceService from 'pieceService';
+    import { formatMontant } from 'formatUtils';
+
+    const result = document.getElementById('result');
+
+    document.getElementById('btn-journaux').onclick = async () => {
+        result.textContent = 'Chargement...';
+        try {
+            const data = await journalService.listActifs();
+            result.textContent = JSON.stringify(data, null, 2);
+        } catch (e) {
+            result.textContent = 'Erreur : ' + e.message;
+        }
+    };
+
+    document.getElementById('btn-types-op').onclick = async () => {
+        result.textContent = 'Chargement...';
+        try {
+            const data = await typeOperationService.listActifs();
+            result.textContent = JSON.stringify(data, null, 2);
+        } catch (e) {
+            result.textContent = 'Erreur : ' + e.message;
+        }
+    };
+
+    document.getElementById('btn-pieces').onclick = async () => {
+        result.textContent = 'Chargement...';
+        try {
+            const data = await pieceService.list({ createdBy: 1, valide: 0 });
+            result.textContent = JSON.stringify(data, null, 2);
+        } catch (e) {
+            result.textContent = 'Erreur : ' + e.message;
+        }
+    };
+
+    document.getElementById('btn-format').onclick = () => {
+        result.textContent = [
+            'Formatage XOF (FCFA) :',
+            '1250000 → ' + formatMontant(1250000),
+            '1500 → ' + formatMontant(1500),
+            '0 → ' + formatMontant(0),
+        ].join('\n');
+    };
+</script>
+{% endblock %}

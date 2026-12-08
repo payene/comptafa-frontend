@@ -126,13 +126,13 @@ class PlanComptableService
         $token = $this->getToken();
 
         // 1. Récupérer toutes les classes
-        $response = $this->httpClient->request('GET', $this->apiBaseUrl . '/classe_comptas', [
+        $response = $this->httpClient->request('GET', $this->apiBaseUrl . '/api/classe_comptas', [
             'headers' => ['Authorization' => 'Bearer ' . $token]
         ]);
         $classesData = $response->toArray()['member'] ?? [];
 
         // 2. Récupérer tous les comptes
-        $response = $this->httpClient->request('GET', $this->apiBaseUrl . '/compte_comptas', [
+        $response = $this->httpClient->request('GET', $this->apiBaseUrl . '/api/compte_comptas', [
             'headers' => ['Authorization' => 'Bearer ' . $token]
         ]);
         $comptesData = $response->toArray()['member'] ?? [];
@@ -201,6 +201,7 @@ class PlanComptableService
             }
         }
 
+        // var_dump($classesData);die();
         // 6. Construire le tableau final de DTOs
         $result = [];
         foreach ($classesData as $classe) {
@@ -221,7 +222,7 @@ class PlanComptableService
                 $compteDto->id = $compteData['@id'] ?? '';
                 $compteDto->numero = $compteData['numero'] ?? '';
                 $compteDto->libelle = $compteData['libelle'] ?? '';
-                $compteDto->nature = $compteData['nature'] ?? null;
+                $compteDto->natureCompte = $compteData['natureCompte'] ?? null;
                 $compteDto->estActif = $compteData['estActif'] ?? true;
 
                 // Transformer les sous-comptes en DTOs
@@ -231,7 +232,7 @@ class PlanComptableService
                     $scDto->id = $scData['@id'] ?? '';
                     $scDto->numero = $scData['numero'] ?? '';
                     $scDto->libelle = $scData['libelle'] ?? '';
-                    $scDto->nature = $scData['nature'] ?? null;
+                    $scDto->natureCompte = $scData['natureCompte'] ?? null;
                     $scDto->estActif = $scData['estActif'] ?? true;
                     $compteDto->sousComptes[] = $scDto;
                 }
@@ -248,7 +249,7 @@ class PlanComptableService
     public function createCompte(array $data): array
     {
         $token = $this->getToken();
-        $response = $this->httpClient->request('POST', $this->apiBaseUrl . '/compte_comptas', [
+        $response = $this->httpClient->request('POST', $this->apiBaseUrl . '/api/compte_comptas', [
             'headers' => ['Authorization' => 'Bearer ' . $token,'Content-Type' => 'application/ld+json',],
             'json' => $data
         ]);

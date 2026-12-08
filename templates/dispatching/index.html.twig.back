@@ -1,0 +1,454 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Dispatching des lignes d'opération{% endblock %}
+
+{% block body %}
+
+{# ============================================================ #}
+{# DONNÉES INJECTÉES POUR LE JS                                 #}
+{# ============================================================ #}
+<script id="page-data" type="application/json">
+{{ {
+    devise: devise,
+    apiBaseUrl: apiBaseUrl
+}|json_encode|raw }}
+</script>
+
+{# ============================================================ #}
+{# MODAL 1 : CRITÈRES INITIAUX                                  #}
+{# ============================================================ #}
+<div class="modal fade" id="modal-criteres" data-backdrop="static" data-keyboard="false" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header bg-primary">
+                <h4 class="modal-title">
+                    <i class="fas fa-filter"></i> Critères de dispatching
+                </h4>
+            </div>
+            <div class="modal-body">
+                <div class="row">
+                    <div class="col-md-6">
+                        <div class="form-group">
+                            <label>Date début</label>
+                            <input type="date" class="form-control" id="critere-date-debut">
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="form-group">
+                            <label>Date fin</label>
+                            <input type="date" class="form-control" id="critere-date-fin">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label>Journal</label>
+                    <select id="critere-journal" class="form-control select2" style="width:100%;">
+                        <option value="">-- Tous les journaux --</option>
+                        {% for journal in journaux %}
+                            <option value="{{ journal['@id'] }}">
+                                {{ journal.nom }}{% if journal.code %} ({{ journal.code }}){% endif %}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label>Affichage des lignes</label>
+                    <div class="custom-control custom-radio">
+                        <input type="radio" id="radio-non-dispatch" name="critere-type" class="custom-control-input" value="0" checked>
+                        <label class="custom-control-label" for="radio-non-dispatch">
+                            Afficher uniquement les lignes non dispatchées
+                        </label>
+                    </div>
+                    <div class="custom-control custom-radio">
+                        <input type="radio" id="radio-toutes" name="critere-type" class="custom-control-input" value="all">
+                        <label class="custom-control-label" for="radio-toutes">
+                            Afficher toutes les lignes
+                        </label>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-primary btn-lg btn-block" id="btn-charger-lignes">
+                    <i class="fas fa-search"></i> Charger les lignes
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{# ============================================================ #}
+{# LAYOUT PRINCIPAL : 30% / 70%                                 #}
+{# ============================================================ #}
+<div class="container-fluid py-3">
+    <div class="row">
+
+        {# ---------- COLONNE GAUCHE 30% ---------- #}
+        <div class="col-md-4">
+            <div class="card card-outline card-primary" style="height: calc(100vh - 100px);">
+                <div class="card-header">
+                    <h3 class="card-title">
+                        <i class="fas fa-list"></i> Lignes à dispatcher
+                        <span class="badge badge-secondary ml-1" id="badge-nb-lignes-gauche">0</span>
+                    </h3>
+                    <div class="card-tools">
+                        <button class="btn btn-tool" id="btn-recharger-criteres" title="Modifier les critères">
+                            <i class="fas fa-filter"></i>
+                        </button>
+                    </div>
+                </div>
+                <div class="card-body p-0" style="overflow-y: auto; height: calc(100% - 105px);">
+                    <table class="table table-sm table-hover mb-0" id="table-lignes-gauche">
+                        <thead style="position: sticky; top: 0; background: #f4f6f9; z-index: 1;">
+                            <tr>
+                                <th style="width: 40px;"></th>
+                                <th>Désignation</th>
+                                <th style="width: 100px;" class="text-right">Montant</th>
+                                <th style="width: 100px;">Journal</th>
+                                <th style="width: 110px;">N° Pièce</th>
+                            </tr>
+                        </thead>
+                        <tbody id="table-lignes-body">
+                            <tr>
+                                <td colspan="5" class="text-center text-muted p-4">
+                                    <i class="fas fa-spinner fa-spin"></i> Chargement...
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="card-footer py-2">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <small class="text-muted" id="pagination-info">Page 1 / 1</small>
+                        <div>
+                            <button class="btn btn-sm btn-outline-secondary" id="btn-prev-page" disabled>
+                                <i class="fas fa-chevron-left"></i>
+                            </button>
+                            <button class="btn btn-sm btn-outline-secondary" id="btn-next-page" disabled>
+                                <i class="fas fa-chevron-right"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        {# ---------- COLONNE DROITE 70% ---------- #}
+        <div class="col-md-8">
+            <div class="card card-outline card-info" style="height: calc(100vh - 100px);">
+                <div class="card-header">
+                    <h3 class="card-title">
+                        <i class="fas fa-balance-scale"></i> Dispatching de la ligne
+                    </h3>
+                </div>
+                <div class="card-body" id="zone-droite" style="overflow-y: auto; height: calc(100% - 55px);">
+
+                    {# ---------- ÉTAT VIDE ---------- #}
+                    <div id="etat-vide" class="text-center" style="padding-top: 150px;">
+                        <i class="fas fa-mouse-pointer text-muted" style="font-size: 5rem; opacity: 0.4;"></i>
+                        <h4 class="text-muted mt-4">Sélectionnez une ligne à gauche pour commencer</h4>
+                        <p class="text-muted small">Les écritures débit/crédit apparaîtront ici pour la ventilation comptable.</p>
+                    </div>
+
+                    {# ---------- ZONE ACTIVE (masquée au départ) ---------- #}
+                    <div id="zone-dispatching" style="display: none;">
+
+                        {# A. Bandeau détails #}
+                        <div class="callout callout-info mb-3">
+                            <h5 class="mb-2" id="detail-designation">-</h5>
+                            <div class="row small">
+                                <div class="col-md-3">
+                                    <i class="fas fa-file-alt text-primary"></i>
+                                    <strong>Pièce :</strong>
+                                    <span id="detail-numero-piece">-</span>
+                                </div>
+                                <div class="col-md-3">
+                                    <i class="fas fa-calendar text-primary"></i>
+                                    <strong>Date :</strong>
+                                    <span id="detail-date-piece">-</span>
+                                </div>
+                                <div class="col-md-3">
+                                    <i class="fas fa-book text-primary"></i>
+                                    <strong>Journal :</strong>
+                                    <span id="detail-journal">-</span>
+                                </div>
+                                <div class="col-md-3">
+                                    <i class="fas fa-coins text-primary"></i>
+                                    <strong>Montant :</strong>
+                                    <span class="badge badge-primary" id="detail-montant">-</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        {# B. Formulaire d'ajout de mouvement (miroir) #}
+                        <div class="card card-outline card-success mb-3">
+                            <div class="card-header py-2">
+                                <h6 class="card-title mb-0">
+                                    <i class="fas fa-plus-circle"></i> Ajouter un mouvement
+                                </h6>
+                            </div>
+                            <div class="card-body py-3">
+                                <div class="row">
+                                    {# --- Colonne DÉBIT --- #}
+                                    <div class="col-md-5">
+                                        <div class="p-2" style="background: #fff5f5; border-left: 4px solid #dc3545; border-radius: 4px;">
+                                            <label class="text-danger font-weight-bold mb-1" style="letter-spacing: 1px;">
+                                                DÉBIT
+                                            </label>
+                                            <select id="select-compte-debit" class="form-control select2" style="width:100%;">
+                                                <option value="">-- Rechercher un compte --</option>
+                                            </select>
+                                            <div class="mt-1">
+                                                <a href="#" class="text-primary small btn-create-compte" data-sens="debit">
+                                                    <i class="fas fa-plus"></i> Créer un compte
+                                                </a>
+                                            </div>
+                                            <input type="text" class="form-control mt-2" id="input-montant-debit"
+                                                   placeholder="Montant" inputmode="decimal">
+                                        </div>
+                                    </div>
+
+                                    {# --- Séparateur --- #}
+                                    <div class="col-md-2 d-flex align-items-center justify-content-center">
+                                        <i class="fas fa-arrows-alt-h text-muted" style="font-size: 1.8rem;"></i>
+                                    </div>
+
+                                    {# --- Colonne CRÉDIT --- #}
+                                    <div class="col-md-5">
+                                        <div class="p-2" style="background: #f5fff5; border-left: 4px solid #28a745; border-radius: 4px;">
+                                            <label class="text-success font-weight-bold mb-1" style="letter-spacing: 1px;">
+                                                CRÉDIT
+                                            </label>
+                                            <select id="select-compte-credit" class="form-control select2" style="width:100%;">
+                                                <option value="">-- Rechercher un compte --</option>
+                                            </select>
+                                            <div class="mt-1">
+                                                <a href="#" class="text-primary small btn-create-compte" data-sens="credit">
+                                                    <i class="fas fa-plus"></i> Créer un compte
+                                                </a>
+                                            </div>
+                                            <input type="text" class="form-control mt-2" id="input-montant-credit"
+                                                   placeholder="Montant" inputmode="decimal">
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {# Zone d'alerte dépassement #}
+                                <div id="alerte-depassement" class="alert alert-danger py-2 mb-2" style="display: none;">
+                                    <i class="fas fa-exclamation-triangle"></i>
+                                    <span>Dépassement du montant de la ligne.</span>
+                                </div>
+
+                                <button type="button" class="btn btn-secondary btn-block mt-3" id="btn-ajouter-mouvement" disabled>
+                                    <i class="fas fa-plus"></i> Ajouter le mouvement
+                                </button>
+                            </div>
+                        </div>
+
+                        {# C. Tableau des mouvements #}
+                        <div class="card card-outline card-secondary mb-3">
+                            <div class="card-header py-2">
+                                <h6 class="card-title mb-0">
+                                    <i class="fas fa-list-ol"></i> Mouvements saisis
+                                    <span class="badge badge-secondary ml-1" id="badge-nb-mouvements">0</span>
+                                </h6>
+                            </div>
+                            <div class="card-body p-0">
+                                <table class="table table-sm table-hover mb-0">
+                                    <thead>
+                                        <tr>
+                                            <th class="text-danger text-right" style="width: 30%;">Débit</th>
+                                            <th class="text-success text-right" style="width: 30%;">Crédit</th>
+                                            <th>N° Compte</th>
+                                            <th style="width: 50px;"></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="table-mouvements-body">
+                                        <tr>
+                                            <td colspan="4" class="text-center text-muted py-3">Aucun mouvement saisi.</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        {# D. Récap équilibre #}
+                        <div class="card card-outline card-warning mb-3">
+                            <div class="card-body py-2">
+                                <div class="d-flex justify-content-between py-1">
+                                    <span>Montant de la ligne</span>
+                                    <strong id="recap-montant-ligne">-</strong>
+                                </div>
+                                <div class="d-flex justify-content-between py-1">
+                                    <span>Total Débit</span>
+                                    <strong class="text-danger" id="recap-total-debit">0</strong>
+                                </div>
+                                <div class="d-flex justify-content-between py-1">
+                                    <span>Total Crédit</span>
+                                    <strong class="text-success" id="recap-total-credit">0</strong>
+                                </div>
+                                <div class="d-flex justify-content-between py-1">
+                                    <span>Reste à dispatcher</span>
+                                    <strong id="recap-reste">0</strong>
+                                </div>
+                                <div class="d-flex justify-content-between py-1 border-top">
+                                    <span>Écart</span>
+                                    <span id="recap-ecart" class="badge badge-secondary">0</span>
+                                </div>
+                                <div class="progress mt-2" style="height: 8px;">
+                                    <div class="progress-bar bg-secondary" id="recap-progress" style="width: 0%;"></div>
+                                </div>
+                            </div>
+                        </div>
+
+                        {# E. Bouton Terminer #}
+                        <button type="button" class="btn btn-primary btn-lg btn-block" id="btn-terminer-ligne" disabled>
+                            <i class="fas fa-check-double"></i> Terminer le traitement de cette ligne
+                        </button>
+
+                    </div>
+
+                </div>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+{# ============================================================ #}
+{# MODAL 2 : LIGNE SUIVANTE                                     #}
+{# ============================================================ #}
+<div class="modal fade" id="modal-ligne-suivante" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-success">
+                <h4 class="modal-title">
+                    <i class="fas fa-check-circle"></i> Ligne traitée avec succès
+                </h4>
+            </div>
+            <div class="modal-body text-center">
+                <div class="mb-3">
+                    <i class="fas fa-check-circle text-success" style="font-size: 4rem;"></i>
+                </div>
+                <p class="mb-3">La ligne a été dispatchée avec succès.</p>
+
+                {# === Récap de la ligne validée === #}
+                <div id="recap-ligne-validee" class="mb-3">
+                    <div class="alert alert-success py-2 mb-2">
+                        <i class="fas fa-check-circle"></i>
+                        <strong>Ligne validée :</strong>
+                        <span id="recap-designation">-</span>
+                        <span class="badge badge-primary ml-2" id="recap-montant-valide">-</span>
+                    </div>
+
+                    <div class="border rounded bg-light">
+                        <table class="table table-sm table-borderless mb-0">
+                            <thead class="thead-light">
+                                <tr>
+                                    <th class="text-danger text-right" style="width: 30%;">Débit</th>
+                                    <th class="text-success text-right" style="width: 30%;">Crédit</th>
+                                    <th>Compte</th>
+                                </tr>
+                            </thead>
+                            <tbody id="recap-mouvements-body">
+                                <!-- Rempli par JS -->
+                            </tbody>
+                            <tfoot class="border-top">
+                                <tr>
+                                    <td class="text-danger text-right"><strong id="recap-total-debit">-</strong></td>
+                                    <td class="text-success text-right"><strong id="recap-total-credit">-</strong></td>
+                                    <td>
+                                        <span class="badge badge-success" id="recap-badge-equilibre">
+                                            <i class="fas fa-check"></i> Équilibré
+                                        </span>
+                                    </td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+                </div>
+
+                <div id="card-ligne-suivante" class="card" style="display:none;">
+                    <div class="card-body text-left py-2">
+                        <small class="text-muted">LIGNE SUIVANTE À TRAITER</small>
+                        <h5 class="mb-2" id="suivante-designation">-</h5>
+                        <div class="small">
+                            <span class="badge badge-light border mr-1">
+                                <i class="fas fa-file-alt"></i> <span id="suivante-numero">-</span>
+                            </span>
+                            <span class="badge badge-light border mr-1">
+                                <i class="fas fa-calendar"></i> <span id="suivante-date">-</span>
+                            </span>
+                            <span class="badge badge-light border mr-1">
+                                <i class="fas fa-book"></i> <span id="suivante-journal">-</span>
+                            </span>
+                            <span class="badge badge-success" id="suivante-montant">-</span>
+                        </div>
+                    </div>
+                </div>
+
+                <p class="text-muted mt-3" id="texte-suivante">Voulez-vous passer à la ligne suivante ?</p>
+            </div>
+            <div class="modal-footer justify-content-between">
+                <button type="button" class="btn btn-outline-secondary" id="btn-rester-liste">
+                    Non, revenir à la liste
+                </button>
+                <button type="button" class="btn btn-success" id="btn-passer-suivante" style="display:none;">
+                    Oui, passer à la suivante <i class="fas fa-arrow-right"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{# ============================================================ #}
+{# MODAL 3 : CRÉER UN COMPTE                                    #}
+{# ============================================================ #}
+<div class="modal fade" id="modal-create-compte" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-success">
+                <h4 class="modal-title">
+                    <i class="fas fa-plus-circle"></i> Créer un nouveau compte
+                </h4>
+                <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="create-compte-sens">
+                <div class="form-group">
+                    <label>Numéro <span class="text-danger">*</span></label>
+                    <input type="text" class="form-control" id="new-compte-numero" maxlength="20">
+                    <div class="invalid-feedback" id="new-compte-numero-error"></div>
+                </div>
+                <div class="form-group">
+                    <label>Libellé <span class="text-danger">*</span></label>
+                    <input type="text" class="form-control" id="new-compte-libelle" maxlength="255">
+                    <div class="invalid-feedback" id="new-compte-libelle-error"></div>
+                </div>
+                <div class="form-group">
+                    <label>Classe comptable <span class="text-danger">*</span></label>
+                    <select id="new-compte-classe" class="form-control">
+                        <option value="">-- Choisir une classe --</option>
+                    </select>
+                    <div class="invalid-feedback" id="new-compte-classe-error"></div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">Annuler</button>
+                <button type="button" class="btn btn-success" id="btn-create-compte">
+                    <i class="fas fa-save"></i> Créer
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block javascripts %}
+{{ parent() }}
+<script type="module">
+    import 'dispatchingPage';
+</script>
+{% endblock %}

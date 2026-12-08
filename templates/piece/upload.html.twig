@@ -1,0 +1,132 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Charger un justificatif{% endblock %}
+
+{% block body %}
+<div class="container-fluid">
+    <div class="row">
+
+        {# ============ COLONNE GAUCHE : FORMULAIRE (1/3) ============ #}
+        <div class="col-md-4">
+            <div class="card card-primary">
+                <div class="card-header">
+                    <h3 class="card-title">
+                        <i class="fas fa-file-upload"></i> Charger un justificatif
+                    </h3>
+                </div>
+
+                {{ form_start(form, {'attr': {'enctype': 'multipart/form-data', 'id': 'upload-form'}}) }}
+                <div class="card-body">
+                    {{ form_row(form.numero) }}
+                    {{ form_row(form.datePiece) }}
+                    {{ form_row(form.montantTotal) }}
+                    {{ form_row(form.fichier) }}
+                </div>
+
+                <div class="card-footer">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="fas fa-upload"></i> Charger
+                    </button>
+                    <a href="{{ path('app_pieces_list') }}" class="btn btn-secondary">
+                        Annuler
+                    </a>
+                </div>
+                {{ form_end(form) }}
+            </div>
+        </div>
+
+        {# ============ COLONNE DROITE : APERÇU (2/3) ============ #}
+        <div class="col-md-8">
+            <div class="card card-info">
+                <div class="card-header">
+                    <h3 class="card-title">
+                        <i class="fas fa-eye"></i> Aperçu du fichier
+                    </h3>
+                </div>
+                <div class="card-body p-0" style="min-height: 600px;">
+
+                    {# État initial : aucun fichier #}
+                    <div id="preview-empty" class="d-flex flex-column justify-content-center align-items-center h-100 text-muted p-5">
+                        <i class="fas fa-file-alt fa-5x mb-3"></i>
+                        <p>Aucun fichier sélectionné</p>
+                        <small>Sélectionnez un fichier PDF ou image pour voir l'aperçu</small>
+                    </div>
+
+                    {# Zone d'aperçu (cachée par défaut) #}
+                    <div id="preview-container" class="d-none h-100">
+                        {# Aperçu image #}
+                        <img id="preview-image" src="" alt="Aperçu" class="d-none w-100 h-100" style="object-fit: contain;">
+
+                        {# Aperçu PDF via iframe #}
+                        <iframe id="preview-pdf" src="" class="d-none w-100 h-100 border-0" style="min-height: 600px;"></iframe>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+
+    </div>
+</div>
+{% endblock %}
+
+{% block javascripts %}
+{{ parent() }}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const fileInput = document.getElementById('{{ form.fichier.vars.id }}');
+    const previewEmpty = document.getElementById('preview-empty');
+    const previewContainer = document.getElementById('preview-container');
+    const previewImage = document.getElementById('preview-image');
+    const previewPdf = document.getElementById('preview-pdf');
+
+    if (!fileInput) return;
+
+    fileInput.addEventListener('change', function(event) {
+        const file = event.target.files[0];
+
+        // Réinitialiser l'affichage
+        previewImage.classList.add('d-none');
+        previewPdf.classList.add('d-none');
+        previewImage.src = '';
+        previewPdf.src = '';
+
+        if (!file) {
+            previewEmpty.classList.remove('d-none');
+            previewContainer.classList.add('d-none');
+            return;
+        }
+
+        previewEmpty.classList.add('d-none');
+        previewContainer.classList.remove('d-none');
+
+        const fileType = file.type;
+
+        // Aperçu pour les images
+        if (fileType.startsWith('image/')) {
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                previewImage.src = e.target.result;
+                previewImage.classList.remove('d-none');
+            };
+            reader.readAsDataURL(file);
+        }
+        // Aperçu pour les PDF
+        else if (fileType === 'application/pdf') {
+            const fileURL = URL.createObjectURL(file);
+            previewPdf.src = fileURL;
+            previewPdf.classList.remove('d-none');
+        }
+        // Type non supporté
+        else {
+            previewEmpty.classList.remove('d-none');
+            previewContainer.classList.add('d-none');
+            previewEmpty.innerHTML = `
+                <i class="fas fa-exclamation-triangle fa-5x mb-3 text-warning"></i>
+                <p>Type de fichier non supporté pour l'aperçu</p>
+                <small>Seuls les PDF et images sont supportés</small>
+            `;
+        }
+    });
+});
+</script>
+{% endblock %}

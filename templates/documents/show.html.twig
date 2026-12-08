@@ -1,0 +1,114 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}
+    {% set labels = {journal: 'Journal', grand_livre: 'Grand Livre', balance: 'Balance'} %}
+    {{ labels[document.type] ?? 'Document' }} - {{ document.exercice.nom }}
+{% endblock %}
+
+{% block body %}
+<div class="container-fluid py-3">
+    <div class="d-flex justify-content-between align-items-center mb-3 no-print">
+        <div>
+            <a href="{{ path('app_documents_index') }}" class="btn btn-secondary">
+                <i class="fas fa-arrow-left"></i> Retour
+            </a>
+        </div>
+        <div>
+            <button class="btn btn-outline-primary" onclick="window.print()">
+                <i class="fas fa-print"></i> Imprimer / PDF
+            </button>
+            <button class="btn btn-outline-success" id="btn-export-csv">
+                <i class="fas fa-file-csv"></i> Export CSV
+            </button>
+        </div>
+    </div>
+    {% if document.type == 'journal' %}
+        {% include 'documents/partials/_journal.html.twig' %}
+    {% elseif document.type == 'grand_livre' %}
+        {% include 'documents/partials/_grand_livre.html.twig' %}
+    {% elseif document.type == 'balance' %}
+        {% include 'documents/partials/_balance.html.twig' %}
+    {% elseif document.type == 'bilan' %}
+        {% include 'documents/partials/_bilan.html.twig' %}
+    {% elseif document.type == 'compte_resultat' %}
+        {% include 'documents/partials/_compte_resultat.html.twig' %}
+    {% else %}
+        <div class="alert alert-warning">Type de document non supporté.</div>
+    {% endif %}
+</div>
+
+<style media="print">
+    .no-print { display: none !important; }
+    body { background: white; }
+    .card { break-inside: avoid; }
+</style>
+
+<script>
+document.getElementById('btn-export-csv').addEventListener('click', function() {
+    const documentData = {{ document.donnees|json_encode|raw }};
+    const type = documentData.type;
+    let csv = '';
+
+    if (type === 'journal') {
+        documentData.journaux.forEach(journal => {
+            csv += `Journal: ${journal.nom}\n`;
+            csv += 'Date;N° Pièce;Libellé;Compte;Libellé Compte;Débit;Crédit\n';
+            journal.lignes.forEach(l => {
+                csv += `${l.date};${l.numeroPiece};${l.libelle};${l.compte};${l.compteLibelle};${l.debit};${l.credit}\n`;
+            });
+            csv += `TOTAUX;;;;;${journal.totaux.debit};${journal.totaux.credit}\n\n`;
+        });
+    } else if (type === 'grand_livre') {
+        documentData.comptes.forEach(compte => {
+            csv += `Compte: ${compte.numero} - ${compte.libelle}\n`;
+            csv += 'Date;N° Pièce;Libellé;Débit;Crédit;Solde\n';
+            compte.mouvements.forEach(m => {
+                csv += `${m.date};${m.numeroPiece};${m.libelle};${m.debit};${m.credit};${m.solde}\n`;
+            });
+            csv += `TOTAUX;;;;${compte.totaux.debit};${compte.totaux.credit};${compte.soldeFinal}\n\n`;
+        });
+    } else if (type === 'balance') {
+        csv += 'N° Compte;Libellé;Débit;Crédit;Solde Débiteur;Solde Créditeur\n';
+        documentData.comptes.forEach(c => {
+            csv += `${c.numero};${c.libelle};${c.debit};${c.credit};${c.soldeDebiteur};${c.soldeCrediteur}\n`;
+        });
+        csv += `TOTAUX;;${documentData.totaux.debit};${documentData.totaux.credit};${documentData.totaux.soldeDebiteur};${documentData.totaux.soldeCrediteur}\n`;
+    } else if (type === 'bilan') {
+        csv += 'BILAN COMPTABLE\n';
+        csv += `Exercice: ${documentData.exercice.nom}\n\n`;
+        csv += 'ACTIF\nPoste;Montant\n';
+        ['immobilisations', 'stocks', 'creances', 'tresorerie'].forEach(k => {
+            csv += `${k};${documentData.actif[k].total}\n`;
+        });
+        csv += `TOTAL ACTIF;${documentData.total_actif}\n\n`;
+        csv += 'PASSIF\nPoste;Montant\n';
+        ['capitaux_propres', 'dettes_financieres', 'dettes_exploitation'].forEach(k => {
+            csv += `${k};${documentData.passif[k].total}\n`;
+        });
+        csv += `Résultat de l'exercice;${documentData.resultat_exercice}\n`;
+        csv += `TOTAL PASSIF;${documentData.total_passif}\n`;
+
+    } else if (type === 'compte_resultat') {
+        csv += 'COMPTE DE RÉSULTAT\n';
+        csv += `Exercice: ${documentData.exercice.nom}\n\n`;
+        csv += 'Rubrique;Montant\n';
+        Object.entries(documentData.rubriques).forEach(([key, rub]) => {
+            csv += `${rub.libelle};${rub.total}\n`;
+        });
+        csv += `Résultat d'exploitation;${documentData.resultat_exploitation}\n`;
+        csv += `Résultat financier;${documentData.resultat_financier}\n`;
+        csv += `Résultat des activités ordinaires;${documentData.resultat_activites_ordinaires}\n`;
+        csv += `Résultat HAO;${documentData.resultat_hao}\n`;
+        csv += `Résultat avant impôt;${documentData.resultat_avant_impot}\n`;
+        csv += `RÉSULTAT NET;${documentData.resultat_net}\n`;
+    }
+    const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${type}-${documentData.exercice.nom}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+});
+</script>
+{% endblock %}
